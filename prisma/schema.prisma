@@ -1,0 +1,119 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  CLIENT
+  PROFESSIONAL
+  AGENCY
+}
+
+enum ProfessionalApplicationStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique
+  passwordHash    String
+  role            Role
+  emailVerifiedAt DateTime?
+  termsAcceptedAt DateTime
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  clientProfile       ClientProfile?
+  professionalProfile ProfessionalProfile?
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+
+  @@map("users")
+}
+
+model ClientProfile {
+  userId      String @id @db.Uuid
+  fullName    String
+  phoneNumber String
+  city        String
+  homeAddress String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("client_profiles")
+}
+
+model ProfessionalProfile {
+  userId                   String                        @id @db.Uuid
+  firstName                String
+  lastName                 String
+  phoneNumber              String
+  dateOfBirth              DateTime                      @db.Date
+  city                     String
+  state                    String                        @db.Char(2)
+  homeAddress              String
+  zipCode                  String
+  serviceCategory          String
+  yearsOfExperience        String
+  availability             String
+  certifications           String                        @default("")
+  /// AES-256-GCM ciphertext; never select this outside the background-check flow.
+  ssnLastFourEncrypted     String
+  backgroundCheckConsentAt DateTime
+  applicationStatus        ProfessionalApplicationStatus @default(PENDING_REVIEW)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([serviceCategory, applicationStatus])
+  @@map("professional_profiles")
+}
+
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String    @unique
+  rememberMe       Boolean
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// Codes are issued before an account exists (professional sign-up verifies email at its first step).
+model EmailVerificationCode {
+  id         String    @id @default(uuid()) @db.Uuid
+  email      String
+  codeHash   String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([email, createdAt])
+  @@map("email_verification_codes")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
