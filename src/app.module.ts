@@ -31,7 +31,10 @@ import { PrismaModule } from './prisma/prisma.module';
       useFactory: (config: ConfigService<EnvironmentVariables, true>) =>
         buildLoggerConfig(config.get('NODE_ENV', { infer: true })),
     }),
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 100 }],
+      errorMessage: 'Too many attempts. Please wait a minute and try again.',
+    }),
     PrismaModule,
     CryptoModule,
     HealthModule,
