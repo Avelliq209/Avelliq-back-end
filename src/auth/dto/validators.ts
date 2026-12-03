@@ -7,10 +7,12 @@ import {
   MaxLength,
   MinLength,
   registerDecorator,
+  type ValidationArguments,
   type ValidationOptions,
 } from 'class-validator';
 
 import { normalizeEmail, trimString } from '../../common/validation/transforms';
+import { US_CITIES_BY_STATE } from '../data/us-cities';
 
 const PASSWORD_MIN_LENGTH = 8;
 // argon2 accepts long inputs, but an upper bound stops oversized payloads from burning CPU.
@@ -72,6 +74,42 @@ export function IsBirthDateAtLeastAge(
           const cutoff = new Date();
           cutoff.setUTCFullYear(cutoff.getUTCFullYear() - minimumAge);
           return birthDate <= cutoff;
+        },
+      },
+    });
+}
+
+const citySetsByState = new Map<string, ReadonlySet<string>>();
+
+export function isCityInState(city: string, state: string): boolean {
+  if (!Object.hasOwn(US_CITIES_BY_STATE, state)) return false;
+  let cities = citySetsByState.get(state);
+  if (!cities) {
+    cities = new Set(US_CITIES_BY_STATE[state]);
+    citySetsByState.set(state, cities);
+  }
+  return cities.has(city);
+}
+
+export function IsCityInState(
+  stateProperty: string,
+  options?: ValidationOptions,
+) {
+  return (target: object, propertyName: string) =>
+    registerDecorator({
+      name: 'isCityInState',
+      target: target.constructor,
+      propertyName,
+      constraints: [stateProperty],
+      options: { message: 'Select a city in your state.', ...options },
+      validator: {
+        validate: (value: unknown, args: ValidationArguments) => {
+          const state = (args.object as Record<string, unknown>)[stateProperty];
+          return (
+            typeof value === 'string' &&
+            typeof state === 'string' &&
+            isCityInState(value, state)
+          );
         },
       },
     });

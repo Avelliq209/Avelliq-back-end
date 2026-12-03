@@ -6,7 +6,6 @@ import {
 import * as argon2 from 'argon2';
 import { randomBytes } from 'node:crypto';
 
-import { FieldEncryptionService } from '../common/crypto/field-encryption.service';
 import { Role } from '../generated/prisma/enums';
 import { isUniqueConstraintError } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
@@ -36,7 +35,6 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly sessions: SessionsService,
     private readonly emailVerification: EmailVerificationService,
-    private readonly fieldEncryption: FieldEncryptionService,
   ) {}
 
   async registerClient(dto: RegisterClientDto): Promise<UserResponseDto> {
@@ -94,9 +92,6 @@ export class AuthService {
               yearsOfExperience: dto.yearsOfExperience,
               availability: dto.availability,
               certifications: dto.certifications,
-              ssnLastFourEncrypted: this.fieldEncryption.encrypt(
-                dto.ssnLastFour,
-              ),
               backgroundCheckConsentAt: now,
             },
           },

@@ -20,6 +20,7 @@ import {
 } from '../professional-options';
 import {
   IsBirthDateAtLeastAge,
+  IsCityInState,
   NewPasswordField,
   PhoneField,
   TextField,
@@ -53,6 +54,7 @@ export class RegisterProfessionalDto {
   dateOfBirth: string;
 
   @TextField(100)
+  @IsCityInState('state')
   city: string;
 
   @IsIn(US_STATE_CODES, { message: 'Select your state.' })
@@ -78,7 +80,4 @@ export class RegisterProfessionalDto {
   @IsString()
   @MaxLength(300)
   certifications = '';
-
-  @Matches(/^\d{4}$/, { message: 'Enter exactly 4 digits.' })
-  ssnLastFour: string;
 }

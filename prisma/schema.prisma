@@ -64,8 +64,6 @@ model ProfessionalProfile {
   yearsOfExperience        String
   availability             String
   certifications           String                        @default("")
-  /// AES-256-GCM ciphertext; never select this outside the background-check flow.
-  ssnLastFourEncrypted     String
   backgroundCheckConsentAt DateTime
   applicationStatus        ProfessionalApplicationStatus @default(PENDING_REVIEW)
 
