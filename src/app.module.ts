@@ -7,7 +7,9 @@ import { LoggerModule } from 'nestjs-pino';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
+import { BookingsModule } from './bookings/bookings.module';
 import { CryptoModule } from './common/crypto/crypto.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -17,7 +19,9 @@ import {
 } from './config/environment';
 import { buildLoggerConfig } from './config/logger.config';
 import { HealthModule } from './health/health.module';
+import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { ProfessionalsModule } from './professionals/professionals.module';
 
 @Module({
   imports: [
@@ -37,8 +41,12 @@ import { PrismaModule } from './prisma/prisma.module';
     }),
     PrismaModule,
     CryptoModule,
+    PaymentsModule,
     HealthModule,
     AuthModule,
+    BookingsModule,
+    DashboardModule,
+    ProfessionalsModule,
   ],
   controllers: [AppController],
   providers: [

@@ -35,6 +35,16 @@ model User {
   sessions            Session[]
   passwordResetTokens PasswordResetToken[]
 
+  clientBookings       Booking[]                 @relation("ClientBookings")
+  professionalBookings Booking[]                 @relation("ProfessionalBookings")
+  careRequests         CareRequest[]
+  careApplications     CareRequestApplication[]
+  savedProfessionals   SavedProfessional[]       @relation("SavedBy")
+  savedByClients       SavedProfessional[]       @relation("SavedProfessional")
+  conversations        ConversationParticipant[]
+  sentMessages         Message[]
+  notifications        Notification[]
+
   @@map("users")
 }
 
@@ -66,6 +76,27 @@ model ProfessionalProfile {
   certifications           String                        @default("")
   backgroundCheckConsentAt DateTime
   applicationStatus        ProfessionalApplicationStatus @default(PENDING_REVIEW)
+
+  // Public listing, edited from the professional dashboard. Find Care lists a profile once the
+  // fields in LISTING_REQUIRED_FIELDS (src/professionals/profile-completion.ts) are filled.
+  /// One of CARE_TYPES[serviceCategory] (src/auth/professional-options.ts).
+  careType            String?
+  roleTitle           String    @default("")
+  /// Whole US dollars.
+  hourlyRate          Int?
+  experienceYears     Int?
+  /// Weekday numbers as returned by Date.getDay(), where 0 is Sunday.
+  availableDays       Int[]     @default([])
+  /// Shown to clients, e.g. "Brooklyn, NY". Empty means "city, state".
+  serviceArea         String    @default("")
+  headline            String    @default("")
+  tagline             String    @default("")
+  about               String    @default("")
+  likes               String    @default("")
+  dislikes            String    @default("")
+  pitch               String    @default("")
+  /// Set once a background check clears; there is no check provider yet.
+  backgroundCheckedAt DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -114,4 +145,154 @@ model PasswordResetToken {
 
   @@index([userId])
   @@map("password_reset_tokens")
+}
+
+enum BookingStatus {
+  /// Created at checkout and hidden everywhere until the card payment succeeds.
+  AWAITING_PAYMENT
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+model Booking {
+  id                 String        @id @default(uuid()) @db.Uuid
+  clientId           String        @db.Uuid
+  professionalId     String        @db.Uuid
+  /// One of SERVICE_CATEGORIES (src/auth/professional-options.ts).
+  serviceCategory    String
+  serviceDetail      String
+  /// Shown as given, e.g. "At your home · Brooklyn, NY".
+  location           String
+  status             BookingStatus @default(PENDING)
+  startsAt           DateTime
+  endsAt             DateTime
+  /// Shown to clients, e.g. "AV-261208-7KQ2".
+  reference          String        @unique
+  /// IANA zone the client booked in; weekdays and the reference date use it.
+  timeZone           String
+  /// Encrypted JSON of BookingCareDetails (src/bookings/dto/create-booking.dto.ts).
+  careDetails        String
+  /// Whole US dollars, copied from the professional's rate at booking time.
+  hourlyRate         Int
+  careAmountCents    Int
+  serviceFeeCents    Int
+  totalCents         Int
+  paymentIntentId    String?       @unique
+  /// e.g. "Visa ending in 4242".
+  paymentMethodLabel String        @default("")
+  paidAt             DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  client       User @relation("ClientBookings", fields: [clientId], references: [id], onDelete: Cascade)
+  professional User @relation("ProfessionalBookings", fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, startsAt])
+  @@index([professionalId, startsAt])
+  @@map("bookings")
+}
+
+enum CareRequestStatus {
+  OPEN
+  FILLED
+  CLOSED
+}
+
+model CareRequest {
+  id              String            @id @default(uuid()) @db.Uuid
+  clientId        String            @db.Uuid
+  /// One of SERVICE_CATEGORIES (src/auth/professional-options.ts).
+  serviceCategory String
+  title           String
+  status          CareRequestStatus @default(OPEN)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  client       User                     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  applications CareRequestApplication[]
+
+  @@index([clientId, status])
+  @@map("care_requests")
+}
+
+model CareRequestApplication {
+  id             String    @id @default(uuid()) @db.Uuid
+  careRequestId  String    @db.Uuid
+  professionalId String    @db.Uuid
+  /// Null until the client opens the application; counts as a new applicant until then.
+  viewedAt       DateTime?
+  createdAt      DateTime  @default(now())
+
+  careRequest  CareRequest @relation(fields: [careRequestId], references: [id], onDelete: Cascade)
+  professional User        @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@unique([careRequestId, professionalId])
+  @@map("care_request_applications")
+}
+
+model SavedProfessional {
+  clientId       String   @db.Uuid
+  professionalId String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  client       User @relation("SavedBy", fields: [clientId], references: [id], onDelete: Cascade)
+  professional User @relation("SavedProfessional", fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@id([clientId, professionalId])
+  @@map("saved_professionals")
+}
+
+model Conversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  participants ConversationParticipant[]
+  messages     Message[]
+
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  conversationId String    @db.Uuid
+  userId         String    @db.Uuid
+  /// Messages from others sent after this are unread; null means nothing has been read yet.
+  lastReadAt     DateTime?
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_participants")
+}
+
+model Message {
+  id             String   @id @default(uuid()) @db.Uuid
+  conversationId String   @db.Uuid
+  senderId       String   @db.Uuid
+  body           String
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  title     String
+  body      String    @default("")
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
 }

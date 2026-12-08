@@ -1,0 +1,58 @@
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+
+import type { AuthenticatedUser } from '../common/auth/authenticated-user';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
+import { BookingsService } from './bookings.service';
+import type {
+  BookingDetailDto,
+  CreateBookingResultDto,
+} from './dto/booking-detail.dto';
+import type { BookingSummaryDto } from './dto/booking-summary.dto';
+import { CreateBookingDto } from './dto/create-booking.dto';
+import { ScheduleQueryDto } from './dto/schedule-query.dto';
+
+@Roles('CLIENT')
+@Controller('bookings')
+export class BookingsController {
+  constructor(private readonly bookings: BookingsService) {}
+
+  @Get()
+  listBookings(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<BookingDetailDto[]> {
+    return this.bookings.listBookings(user.id);
+  }
+
+  @Post()
+  createBooking(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateBookingDto,
+  ): Promise<CreateBookingResultDto> {
+    return this.bookings.createBooking(user.id, dto);
+  }
+
+  @Get('schedule')
+  getSchedule(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() { from, to }: ScheduleQueryDto,
+  ): Promise<BookingSummaryDto[]> {
+    return this.bookings.getSchedule(user.id, from, to);
+  }
+
+  @Get(':reference')
+  getBooking(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('reference') reference: string,
+  ): Promise<BookingDetailDto> {
+    return this.bookings.getBooking(user.id, reference);
+  }
+
+  @Post(':reference/payment/sync')
+  syncPayment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('reference') reference: string,
+  ): Promise<BookingDetailDto> {
+    return this.bookings.syncPayment(user.id, reference);
+  }
+}

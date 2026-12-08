@@ -1,0 +1,285 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import Stripe from 'stripe';
+
+import type { FieldEncryptionService } from '../common/crypto/field-encryption.service';
+import type { StripeService } from '../payments/stripe.service';
+import type { PrismaService } from '../prisma/prisma.service';
+
+// These import @nestjs/config, which Jest cannot load as ESM; the tests pass fakes instead.
+jest.mock('../prisma/prisma.service', () => ({ PrismaService: class {} }));
+jest.mock('../payments/stripe.service', () => ({ StripeService: class {} }));
+jest.mock('../common/crypto/field-encryption.service', () => ({
+  FieldEncryptionService: class {},
+}));
+import { BookingsService } from './bookings.service';
+import type { CreateBookingDto } from './dto/create-booking.dto';
+
+/** Nested matchers are typed `any`; this keeps them out of the object literals. */
+const containing = (expected: object): unknown =>
+  expect.objectContaining(expected);
+
+const CLIENT_ID = '11111111-1111-1111-1111-111111111111';
+const PROFESSIONAL_ID = '22222222-2222-4222-8222-222222222222';
+const BOOKING_ID = '33333333-3333-4333-8333-333333333333';
+const NOW = new Date('2026-12-07T12:00:00.000Z');
+const FROM = new Date('2026-12-07T05:00:00.000Z');
+const TO = new Date('2026-12-14T05:00:00.000Z');
+
+const care = {
+  recipient: 'Jamie, 6',
+  address: '1 Main St',
+  city: 'Brooklyn, NY',
+  zipCode: '11201',
+  contactName: 'Sam Lee',
+  contactPhone: '+1 202 555 0147',
+  notes: '',
+};
+
+const dto: CreateBookingDto = {
+  professionalId: PROFESSIONAL_ID,
+  startsAt: new Date('2026-12-08T20:00:00.000Z'),
+  endsAt: new Date('2026-12-09T00:00:00.000Z'),
+  timeZone: 'America/New_York',
+  care,
+  confirmationTokenId: 'ctoken_123',
+};
+
+const bookingRecord = (status = 'CONFIRMED') => ({
+  reference: 'AV-261208-ABCD',
+  status,
+  serviceCategory: 'childcare',
+  serviceDetail: 'Nanny',
+  location: 'At your home · Brooklyn, NY',
+  startsAt: dto.startsAt,
+  endsAt: dto.endsAt,
+  timeZone: dto.timeZone,
+  careDetails: `enc:${JSON.stringify(care)}`,
+  hourlyRate: 20,
+  careAmountCents: 8000,
+  serviceFeeCents: 1000,
+  totalCents: 9000,
+  paymentMethodLabel: 'Visa ending in 4242',
+  professional: {
+    id: PROFESSIONAL_ID,
+    email: 'pro@example.com',
+    professionalProfile: { firstName: 'Grace', lastName: 'Okafor' },
+  },
+});
+
+const intent = (status: string) => ({
+  id: 'pi_123',
+  status,
+  client_secret: 'pi_123_secret',
+  metadata: { bookingId: BOOKING_ID },
+  payment_method: { card: { brand: 'visa', last4: '4242' } },
+});
+
+describe('BookingsService', () => {
+  const prisma = {
+    professionalProfile: { findFirst: jest.fn() },
+    booking: {
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+      delete: jest.fn(),
+      count: jest.fn(),
+    },
+  };
+  const paymentIntents = { create: jest.fn(), retrieve: jest.fn() };
+  const encryption = {
+    encrypt: (value: string) => `enc:${value}`,
+    decrypt: (value: string) => value.slice('enc:'.length),
+  };
+  const service = new BookingsService(
+    prisma as unknown as PrismaService,
+    { client: { paymentIntents } } as unknown as StripeService,
+    encryption as unknown as FieldEncryptionService,
+  );
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    prisma.professionalProfile.findFirst.mockResolvedValue({
+      firstName: 'Grace',
+      lastName: 'Okafor',
+      serviceCategory: 'childcare',
+      roleTitle: 'Nanny',
+      hourlyRate: 20,
+      availableDays: [2],
+    });
+    prisma.booking.create.mockResolvedValue({
+      id: BOOKING_ID,
+      reference: 'AV-261208-ABCD',
+    });
+    prisma.booking.update.mockResolvedValue(bookingRecord());
+  });
+
+  describe('getSchedule', () => {
+    beforeEach(() => prisma.booking.findMany.mockResolvedValue([]));
+
+    it('queries scheduled bookings starting in the range, earliest first', async () => {
+      await service.getSchedule(CLIENT_ID, FROM, TO);
+
+      expect(prisma.booking.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            clientId: CLIENT_ID,
+            status: { in: ['PENDING', 'CONFIRMED', 'COMPLETED'] },
+            startsAt: { gte: FROM, lt: TO },
+          },
+          orderBy: { startsAt: 'asc' },
+        }),
+      );
+    });
+
+    it('rejects empty, reversed and over-long ranges', async () => {
+      const tooFar = new Date(FROM.getTime() + 63 * 24 * 60 * 60 * 1000);
+      for (const [from, to] of [
+        [TO, FROM],
+        [FROM, FROM],
+        [FROM, tooFar],
+      ]) {
+        await expect(
+          service.getSchedule(CLIENT_ID, from, to),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      }
+      expect(prisma.booking.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('createBooking', () => {
+    it('prices from the professional rate, encrypts care details and confirms on payment', async () => {
+      paymentIntents.create.mockResolvedValue(intent('succeeded'));
+
+      const result = await service.createBooking(CLIENT_ID, dto, NOW);
+
+      expect(prisma.booking.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: containing({
+            status: 'AWAITING_PAYMENT',
+            careDetails: `enc:${JSON.stringify(care)}`,
+            hourlyRate: 20,
+            careAmountCents: 8000,
+            totalCents: 9000,
+          }),
+        }),
+      );
+      expect(paymentIntents.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amount: 9000,
+          currency: 'usd',
+          confirm: true,
+          confirmation_token: 'ctoken_123',
+          allowed_payment_method_types: ['card'],
+        }),
+        { idempotencyKey: `booking-${BOOKING_ID}` },
+      );
+      expect(prisma.booking.updateMany).toHaveBeenCalledWith({
+        where: { id: BOOKING_ID, status: 'AWAITING_PAYMENT' },
+        data: { status: 'CONFIRMED', paidAt: expect.any(Date) as unknown },
+      });
+      expect(result).toMatchObject({
+        paymentClientSecret: null,
+        booking: {
+          id: 'AV-261208-ABCD',
+          status: 'confirmed',
+          care,
+          price: {
+            hours: 4,
+            hourlyRate: 20,
+            care: 80,
+            serviceFee: 10,
+            total: 90,
+          },
+          paymentLabel: 'Visa ending in 4242',
+        },
+      });
+    });
+
+    it('returns the client secret when the card needs 3D Secure', async () => {
+      paymentIntents.create.mockResolvedValue(intent('requires_action'));
+      prisma.booking.update.mockResolvedValue(
+        bookingRecord('AWAITING_PAYMENT'),
+      );
+
+      const result = await service.createBooking(CLIENT_ID, dto, NOW);
+
+      expect(result.paymentClientSecret).toBe('pi_123_secret');
+      expect(prisma.booking.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('removes the unpaid booking and explains a declined card', async () => {
+      paymentIntents.create.mockRejectedValue(
+        new Stripe.errors.StripeCardError({
+          message: 'Your card was declined.',
+          type: 'card_error',
+        }),
+      );
+
+      await expect(service.createBooking(CLIENT_ID, dto, NOW)).rejects.toThrow(
+        new BadRequestException('Your card was declined.'),
+      );
+      expect(prisma.booking.delete).toHaveBeenCalledWith({
+        where: { id: BOOKING_ID },
+      });
+    });
+
+    it('404s for a professional who is not listed, before charging anything', async () => {
+      prisma.professionalProfile.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.createBooking(CLIENT_ID, dto, NOW),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma.booking.create).not.toHaveBeenCalled();
+      expect(paymentIntents.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a day the professional is not available, before charging anything', async () => {
+      await expect(
+        service.createBooking(
+          CLIENT_ID,
+          { ...dto, timeZone: 'Asia/Tokyo' },
+          NOW,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(paymentIntents.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('syncPayment', () => {
+    it('reports a card that was not authorized', async () => {
+      prisma.booking.findFirst.mockResolvedValue({
+        id: BOOKING_ID,
+        paymentIntentId: 'pi_123',
+      });
+      paymentIntents.retrieve.mockResolvedValue(
+        intent('requires_payment_method'),
+      );
+      prisma.booking.update.mockResolvedValue(
+        bookingRecord('AWAITING_PAYMENT'),
+      );
+
+      await expect(
+        service.syncPayment(CLIENT_ID, 'AV-261208-ABCD'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('getBooking', () => {
+    it('never returns bookings awaiting payment', async () => {
+      prisma.booking.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.getBooking(CLIENT_ID, 'AV-261208-ABCD'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma.booking.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: containing({
+            status: { in: ['PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED'] },
+          }),
+        }),
+      );
+    });
+  });
+});

@@ -9,7 +9,10 @@ import { AppModule } from './app.module';
 import type { EnvironmentVariables } from './config/environment';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create(AppModule, {
+    bufferLogs: true,
+    rawBody: true,
+  });
   const config =
     app.get<ConfigService<EnvironmentVariables, true>>(ConfigService);
 
