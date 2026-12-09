@@ -7,6 +7,7 @@ import * as argon2 from 'argon2';
 import { randomBytes } from 'node:crypto';
 
 import { Role } from '../generated/prisma/enums';
+import { notificationTemplates } from '../notifications/notification-templates';
 import { isUniqueConstraintError } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { EMAIL_TAKEN_MESSAGE } from './auth.constants';
@@ -47,6 +48,7 @@ export class AuthService {
           passwordHash,
           role: Role.CLIENT,
           termsAcceptedAt: new Date(),
+          notifications: { create: notificationTemplates.welcome(Role.CLIENT) },
           clientProfile: {
             create: {
               fullName: dto.fullName,
@@ -78,6 +80,9 @@ export class AuthService {
           role: Role.PROFESSIONAL,
           emailVerifiedAt: now,
           termsAcceptedAt: now,
+          notifications: {
+            create: notificationTemplates.welcome(Role.PROFESSIONAL),
+          },
           professionalProfile: {
             create: {
               firstName: dto.firstName,

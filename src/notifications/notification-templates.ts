@@ -1,0 +1,132 @@
+import type { NotificationCategory, Role } from '../generated/prisma/enums';
+
+export interface NotificationContent {
+  category: NotificationCategory;
+  title: string;
+  body: string;
+  href: string | null;
+}
+
+/** Web app paths; they mirror ROUTES in avelliq-client. */
+const LINKS = {
+  clientBookings: '/dashboard/bookings',
+  clientPayments: '/dashboard/payments',
+  clientFindCare: '/dashboard/find-care',
+  clientSettings: '/dashboard/settings',
+  professionalBookings: '/professional/bookings',
+  professionalProfile: '/professional/profile',
+  professionalSettings: '/professional/settings',
+} as const;
+
+const currencyFormat = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+});
+
+export const formatCents = (cents: number) =>
+  currencyFormat.format(cents / 100);
+
+/** The booking's date as its participants read it, in the time zone it was booked in. */
+export const formatBookingDate = (startsAt: Date, timeZone: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone,
+  }).format(startsAt);
+
+export interface BookingParties {
+  clientName: string;
+  professionalName: string;
+  date: string;
+}
+
+export const notificationTemplates = {
+  welcome(role: Role): NotificationContent {
+    return role === 'PROFESSIONAL'
+      ? {
+          category: 'ACCOUNT',
+          title: 'Welcome to Avelliq',
+          body: 'Complete your profile so clients can find and book you.',
+          href: LINKS.professionalProfile,
+        }
+      : {
+          category: 'ACCOUNT',
+          title: 'Welcome to Avelliq',
+          body: 'Find trusted care near you and book in a few steps.',
+          href: LINKS.clientFindCare,
+        };
+  },
+
+  passwordChanged(role: Role): NotificationContent {
+    return {
+      category: 'ACCOUNT',
+      title: 'Password changed',
+      body: "Your password was changed and you were signed out on other devices. If this wasn't you, contact support.",
+      href:
+        role === 'PROFESSIONAL'
+          ? LINKS.professionalSettings
+          : LINKS.clientSettings,
+    };
+  },
+
+  profileUpdated(): NotificationContent {
+    return {
+      category: 'ACCOUNT',
+      title: 'Profile updated',
+      body: 'Your profile changes have been saved.',
+      href: LINKS.professionalProfile,
+    };
+  },
+
+  profileSaved(): NotificationContent {
+    return {
+      category: 'ACCOUNT',
+      title: 'Your profile was saved',
+      body: 'A client added you to their saved professionals.',
+      href: LINKS.professionalProfile,
+    };
+  },
+
+  bookingConfirmed({
+    professionalName,
+    date,
+  }: BookingParties): NotificationContent {
+    return {
+      category: 'BOOKING',
+      title: 'Booking confirmed',
+      body: `Your booking with ${professionalName} for ${date} has been confirmed.`,
+      href: LINKS.clientBookings,
+    };
+  },
+
+  paymentSucceeded(totalCents: number): NotificationContent {
+    return {
+      category: 'PAYMENT',
+      title: 'Payment successful',
+      body: `Your payment of ${formatCents(totalCents)} was processed successfully.`,
+      href: LINKS.clientPayments,
+    };
+  },
+
+  newBooking({ clientName, date }: BookingParties): NotificationContent {
+    return {
+      category: 'BOOKING',
+      title: 'New booking',
+      body: `${clientName} booked you for ${date}.`,
+      href: LINKS.professionalBookings,
+    };
+  },
+
+  bookingCancelled({
+    professionalName,
+    date,
+  }: BookingParties): NotificationContent {
+    return {
+      category: 'BOOKING',
+      title: 'Booking cancelled',
+      body: `Your booking with ${professionalName} for ${date} was cancelled because the payment didn't go through.`,
+      href: LINKS.clientBookings,
+    };
+  },
+};

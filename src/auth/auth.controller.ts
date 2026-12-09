@@ -109,7 +109,10 @@ export class AuthController {
       const session = await this.sessions.rotate(refreshToken);
       this.cookies.setSessionCookies(response, session);
     } catch (error) {
-      this.cookies.clearSessionCookies(response);
+      // A database or network failure says nothing about the session, so the cookies survive for the next attempt.
+      if (error instanceof UnauthorizedException) {
+        this.cookies.clearSessionCookies(response);
+      }
       throw error;
     }
   }

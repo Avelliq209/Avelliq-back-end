@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import Stripe from 'stripe';
 
 import type { FieldEncryptionService } from '../common/crypto/field-encryption.service';
+import type { NotificationsService } from '../notifications/notifications.service';
 import type { StripeService } from '../payments/stripe.service';
 import type { PrismaService } from '../prisma/prisma.service';
 
@@ -10,6 +11,9 @@ jest.mock('../prisma/prisma.service', () => ({ PrismaService: class {} }));
 jest.mock('../payments/stripe.service', () => ({ StripeService: class {} }));
 jest.mock('../common/crypto/field-encryption.service', () => ({
   FieldEncryptionService: class {},
+}));
+jest.mock('../notifications/notifications.service', () => ({
+  NotificationsService: class {},
 }));
 import { BookingsService } from './bookings.service';
 import type { CreateBookingDto } from './dto/create-booking.dto';
@@ -85,8 +89,11 @@ describe('BookingsService', () => {
       updateMany: jest.fn(),
       delete: jest.fn(),
       count: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
     },
+    $transaction: jest.fn(),
   };
+  const notifications = { notify: jest.fn() };
   const paymentIntents = { create: jest.fn(), retrieve: jest.fn() };
   const encryption = {
     encrypt: (value: string) => `enc:${value}`,
@@ -96,6 +103,7 @@ describe('BookingsService', () => {
     prisma as unknown as PrismaService,
     { client: { paymentIntents } } as unknown as StripeService,
     encryption as unknown as FieldEncryptionService,
+    notifications as unknown as NotificationsService,
   );
 
   beforeEach(() => {
@@ -113,6 +121,25 @@ describe('BookingsService', () => {
       reference: 'AV-261208-ABCD',
     });
     prisma.booking.update.mockResolvedValue(bookingRecord());
+    prisma.booking.updateMany.mockResolvedValue({ count: 1 });
+    prisma.$transaction.mockImplementation(
+      (work: (tx: typeof prisma) => Promise<unknown>) => work(prisma),
+    );
+    prisma.booking.findUniqueOrThrow.mockResolvedValue({
+      clientId: CLIENT_ID,
+      professionalId: PROFESSIONAL_ID,
+      startsAt: dto.startsAt,
+      timeZone: dto.timeZone,
+      totalCents: 9000,
+      client: {
+        email: 'sam@example.com',
+        clientProfile: { fullName: 'Sam Lee' },
+      },
+      professional: {
+        email: 'pro@example.com',
+        professionalProfile: { firstName: 'Grace', lastName: 'Okafor' },
+      },
+    });
   });
 
   describe('getSchedule', () => {
@@ -179,6 +206,22 @@ describe('BookingsService', () => {
         where: { id: BOOKING_ID, status: 'AWAITING_PAYMENT' },
         data: { status: 'CONFIRMED', paidAt: expect.any(Date) as unknown },
       });
+      expect(notifications.notify).toHaveBeenCalledWith(
+        [
+          containing({ userId: CLIENT_ID, title: 'Booking confirmed' }),
+          containing({
+            userId: CLIENT_ID,
+            category: 'PAYMENT',
+            body: 'Your payment of $90.00 was processed successfully.',
+          }),
+          containing({
+            userId: PROFESSIONAL_ID,
+            title: 'New booking',
+            body: 'Sam Lee booked you for Dec 8, 2026.',
+          }),
+        ],
+        prisma,
+      );
       expect(result).toMatchObject({
         paymentClientSecret: null,
         booking: {
@@ -207,6 +250,16 @@ describe('BookingsService', () => {
 
       expect(result.paymentClientSecret).toBe('pi_123_secret');
       expect(prisma.booking.updateMany).not.toHaveBeenCalled();
+      expect(notifications.notify).not.toHaveBeenCalled();
+    });
+
+    it('notifies once when the same payment is reported again', async () => {
+      paymentIntents.create.mockResolvedValue(intent('succeeded'));
+      prisma.booking.updateMany.mockResolvedValue({ count: 0 });
+
+      await service.createBooking(CLIENT_ID, dto, NOW);
+
+      expect(notifications.notify).not.toHaveBeenCalled();
     });
 
     it('removes the unpaid booking and explains a declined card', async () => {

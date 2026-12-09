@@ -5,6 +5,8 @@ import {
 } from '@nestjs/common';
 
 import { CARE_TYPES, isServiceCategory } from '../auth/professional-options';
+import { notificationTemplates } from '../notifications/notification-templates';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   displayServiceArea,
@@ -35,7 +37,10 @@ const LISTING_NOT_FOUND_MESSAGE = 'Professional not found.';
 
 @Injectable()
 export class ProfessionalsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async getMyProfile(userId: string): Promise<ProfessionalProfileDto> {
     const profile = await this.prisma.professionalProfile.findUnique({
@@ -62,10 +67,17 @@ export class ProfessionalsService {
       dto.careType,
     );
 
-    const profile = await this.prisma.professionalProfile.update({
-      where: { userId },
-      data: { ...dto, careType },
-      select: PROFESSIONAL_PROFILE_SELECT,
+    const profile = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.professionalProfile.update({
+        where: { userId },
+        data: { ...dto, careType },
+        select: PROFESSIONAL_PROFILE_SELECT,
+      });
+      await this.notifications.notify(
+        [{ userId, ...notificationTemplates.profileUpdated() }],
+        tx,
+      );
+      return updated;
     });
     return toProfessionalProfile(profile);
   }
@@ -126,10 +138,17 @@ export class ProfessionalsService {
     });
     if (listed === 0) throw new NotFoundException(LISTING_NOT_FOUND_MESSAGE);
 
-    await this.prisma.savedProfessional.upsert({
-      where: { clientId_professionalId: { clientId, professionalId } },
-      create: { clientId, professionalId },
-      update: {},
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.savedProfessional.createMany({
+        data: { clientId, professionalId },
+        skipDuplicates: true,
+      });
+      // Saving again is a no-op, so the professional hears about each client once.
+      if (count === 0) return;
+      await this.notifications.notify(
+        [{ userId: professionalId, ...notificationTemplates.profileSaved() }],
+        tx,
+      );
     });
   }
 

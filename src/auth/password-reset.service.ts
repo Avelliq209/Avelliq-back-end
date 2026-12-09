@@ -5,6 +5,8 @@ import * as argon2 from 'argon2';
 import { generateOpaqueToken, hashToken } from '../common/crypto/tokens';
 import type { EnvironmentVariables } from '../config/environment';
 import { Mailer } from '../mail/mailer';
+import { notificationTemplates } from '../notifications/notification-templates';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PASSWORD_RESET_TOKEN_TTL_MS } from './auth.constants';
 import { buildPasswordResetEmail } from './auth-emails';
@@ -16,6 +18,7 @@ export class PasswordResetService {
     private readonly prisma: PrismaService,
     private readonly mailer: Mailer,
     private readonly sessions: SessionsService,
+    private readonly notifications: NotificationsService,
     private readonly config: ConfigService<EnvironmentVariables, true>,
   ) {}
 
@@ -71,12 +74,20 @@ export class PasswordResetService {
     const { userId } = resetToken;
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id: userId }, data: { passwordHash } });
+      const { role } = await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash },
+        select: { role: true },
+      });
       await tx.passwordResetToken.updateMany({
         where: { userId, usedAt: null },
         data: { usedAt: new Date() },
       });
       await this.sessions.revokeAllForUser(userId, tx);
+      await this.notifications.notify(
+        [{ userId, ...notificationTemplates.passwordChanged(role) }],
+        tx,
+      );
     });
   }
 }

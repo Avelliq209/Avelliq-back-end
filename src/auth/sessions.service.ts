@@ -13,8 +13,25 @@ import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Two tabs refreshing at once both send the same token; the loser should just retry, not be treated as theft.
+// How long an already-rotated refresh token is still accepted as a retry rather than treated as theft.
 const ROTATED_TOKEN_GRACE_MS = 10_000;
+const MAX_REPLACEMENT_CHAIN = 5;
+
+const ROTATABLE_SESSION = {
+  id: true,
+  userId: true,
+  rememberMe: true,
+  expiresAt: true,
+  revokedAt: true,
+  replacedById: true,
+  user: { select: { role: true } },
+} satisfies Prisma.SessionSelect;
+
+type RotatableSession = Prisma.SessionGetPayload<{
+  select: typeof ROTATABLE_SESSION;
+}>;
+
+class SessionAlreadyReplaced extends Error {}
 
 export interface IssuedSession {
   accessToken: string;
@@ -56,54 +73,25 @@ export class SessionsService {
   }
 
   async rotate(refreshToken: string): Promise<IssuedSession> {
-    const session = await this.prisma.session.findUnique({
-      where: { refreshTokenHash: hashToken(refreshToken) },
-      select: {
-        id: true,
-        userId: true,
-        rememberMe: true,
-        expiresAt: true,
-        revokedAt: true,
-        user: { select: { role: true } },
-      },
-    });
+    const refreshTokenHash = hashToken(refreshToken);
 
-    if (!session) throw new UnauthorizedException();
-    if (session.revokedAt) {
-      await this.handleRotatedTokenReuse(session.userId, session.revokedAt);
-      throw new UnauthorizedException();
+    // A second attempt covers losing a race to a parallel refresh: by then the winner's replacement is visible.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const presented = await this.prisma.session.findUnique({
+        where: { refreshTokenHash },
+        select: ROTATABLE_SESSION,
+      });
+      if (!presented) throw new UnauthorizedException();
+
+      const current = presented.revokedAt
+        ? await this.resolveRotatedSession(presented)
+        : presented;
+      if (current.expiresAt <= new Date()) throw new UnauthorizedException();
+
+      const issued = await this.replace(current);
+      if (issued) return issued;
     }
-    if (session.expiresAt <= new Date()) throw new UnauthorizedException();
-
-    const nextRefreshToken = generateOpaqueToken();
-    const refreshExpiresAt = this.refreshExpiry(session.rememberMe);
-
-    await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.session.updateMany({
-        where: { id: session.id, revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
-      if (count === 0) throw new UnauthorizedException();
-
-      await tx.session.create({
-        data: {
-          userId: session.userId,
-          refreshTokenHash: hashToken(nextRefreshToken),
-          rememberMe: session.rememberMe,
-          expiresAt: refreshExpiresAt,
-        },
-      });
-    });
-
-    return {
-      accessToken: await this.signAccessToken({
-        id: session.userId,
-        role: session.user.role,
-      }),
-      refreshToken: nextRefreshToken,
-      rememberMe: session.rememberMe,
-      refreshExpiresAt,
-    };
+    throw new UnauthorizedException();
   }
 
   async revoke(refreshToken: string): Promise<void> {
@@ -123,10 +111,77 @@ export class SessionsService {
     });
   }
 
-  // An already-rotated token showing up after the grace window means someone else holds a copy.
-  private async handleRotatedTokenReuse(userId: string, revokedAt: Date) {
-    if (Date.now() - revokedAt.getTime() <= ROTATED_TOKEN_GRACE_MS) return;
-    await this.revokeAllForUser(userId);
+  // The browser can lose a rotation's response (a reload or navigation aborts the request after the server has
+  // committed it) and send the old token again. Within the grace window that is treated as a retry and answered from
+  // the newest session in the chain; after it, an already-rotated token means someone else holds a copy.
+  private async resolveRotatedSession(
+    session: RotatableSession,
+  ): Promise<RotatableSession> {
+    const revokedAt = session.revokedAt as Date;
+    if (Date.now() - revokedAt.getTime() > ROTATED_TOKEN_GRACE_MS) {
+      await this.revokeAllForUser(session.userId);
+      throw new UnauthorizedException();
+    }
+
+    let current = session;
+    for (
+      let depth = 0;
+      depth < MAX_REPLACEMENT_CHAIN && current.replacedById;
+      depth++
+    ) {
+      const next = await this.prisma.session.findUnique({
+        where: { id: current.replacedById },
+        select: ROTATABLE_SESSION,
+      });
+      if (!next) break;
+      if (!next.revokedAt) return next;
+      current = next;
+    }
+    // Revoked by logout or a forced sign-out rather than rotation, or the chain ended in one.
+    throw new UnauthorizedException();
+  }
+
+  /** Revokes the session in favour of a new one, or returns null if a parallel refresh already replaced it. */
+  private async replace(
+    session: RotatableSession,
+  ): Promise<IssuedSession | null> {
+    const nextRefreshToken = generateOpaqueToken();
+    const refreshExpiresAt = this.refreshExpiry(session.rememberMe);
+
+    const replaced = await this.prisma
+      .$transaction(async (tx) => {
+        const next = await tx.session.create({
+          data: {
+            userId: session.userId,
+            refreshTokenHash: hashToken(nextRefreshToken),
+            rememberMe: session.rememberMe,
+            expiresAt: refreshExpiresAt,
+          },
+          select: { id: true },
+        });
+        const { count } = await tx.session.updateMany({
+          where: { id: session.id, revokedAt: null },
+          data: { revokedAt: new Date(), replacedById: next.id },
+        });
+        // Throwing rolls back the session created above.
+        if (count === 0) throw new SessionAlreadyReplaced();
+        return true;
+      })
+      .catch((error: unknown) => {
+        if (error instanceof SessionAlreadyReplaced) return false;
+        throw error;
+      });
+    if (!replaced) return null;
+
+    return {
+      accessToken: await this.signAccessToken({
+        id: session.userId,
+        role: session.user.role,
+      }),
+      refreshToken: nextRefreshToken,
+      rememberMe: session.rememberMe,
+      refreshExpiresAt,
+    };
   }
 
   private signAccessToken(user: AuthenticatedUser): Promise<string> {

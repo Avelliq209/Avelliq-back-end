@@ -10,9 +10,15 @@ import Stripe from 'stripe';
 import { getCategoryLabelFor } from '../auth/professional-options';
 import { FieldEncryptionService } from '../common/crypto/field-encryption.service';
 import type { Prisma } from '../generated/prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import { StripeService } from '../payments/stripe.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LISTED_PROFILE_WHERE } from '../professionals/profile-completion';
+import {
+  BOOKING_PARTIES_SELECT,
+  bookingNotifications,
+  type PaymentOutcome,
+} from './booking-notifications';
 import {
   SCHEDULED_BOOKING_STATUSES,
   VISIBLE_BOOKING_STATUSES,
@@ -62,6 +68,7 @@ export class BookingsService {
     private readonly prisma: PrismaService,
     private readonly stripe: StripeService,
     private readonly encryption: FieldEncryptionService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Bookings starting in [from, to), cancelled ones left out, earliest first. */
@@ -262,18 +269,40 @@ export class BookingsService {
     const cancelled = intent.status === 'canceled';
 
     if (paid || cancelled) {
-      await this.prisma.booking.updateMany({
-        where: { id: bookingId, status: 'AWAITING_PAYMENT' },
-        data: paid
-          ? { status: 'CONFIRMED', paidAt: new Date() }
-          : { status: 'CANCELLED' },
-      });
+      await this.settlePayment(bookingId, paid ? 'paid' : 'cancelled');
     }
 
     return this.prisma.booking.update({
       where: { id: bookingId },
       data: { paymentIntentId: intent.id, paymentMethodLabel },
       select: BOOKING_DETAIL_SELECT,
+    });
+  }
+
+  /**
+   * Moves an unpaid booking to its settled status and tells the people involved, in one
+   * transaction: only the first report of an intent changes the status, so a repeated webhook
+   * never notifies twice, and a failed notification lets Stripe's retry try both again.
+   */
+  private async settlePayment(bookingId: string, outcome: PaymentOutcome) {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.booking.updateMany({
+        where: { id: bookingId, status: 'AWAITING_PAYMENT' },
+        data:
+          outcome === 'paid'
+            ? { status: 'CONFIRMED', paidAt: new Date() }
+            : { status: 'CANCELLED' },
+      });
+      if (count === 0) return;
+
+      const booking = await tx.booking.findUniqueOrThrow({
+        where: { id: bookingId },
+        select: BOOKING_PARTIES_SELECT,
+      });
+      await this.notifications.notify(
+        bookingNotifications(booking, outcome),
+        tx,
+      );
     });
   }
 

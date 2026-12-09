@@ -111,9 +111,13 @@ model Session {
   rememberMe       Boolean
   expiresAt        DateTime
   revokedAt        DateTime?
+  /// Set when the session was revoked by refresh-token rotation, as opposed to logout or a forced sign-out.
+  replacedById     String?   @unique @db.Uuid
   createdAt        DateTime  @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replacedBy Session? @relation("SessionReplacement", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaces   Session? @relation("SessionReplacement")
 
   @@index([userId])
   @@map("sessions")
@@ -283,16 +287,27 @@ model Message {
   @@map("messages")
 }
 
+enum NotificationCategory {
+  BOOKING
+  PAYMENT
+  MESSAGE
+  ACCOUNT
+}
+
 model Notification {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @db.Uuid
+  id        String               @id @default(uuid()) @db.Uuid
+  userId    String               @db.Uuid
+  category  NotificationCategory @default(ACCOUNT)
   title     String
-  body      String    @default("")
+  body      String               @default("")
+  /// Dashboard path the notification opens, relative to the web app.
+  href      String?
   readAt    DateTime?
-  createdAt DateTime  @default(now())
+  createdAt DateTime             @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
+  @@index([userId, createdAt])
   @@map("notifications")
 }

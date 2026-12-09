@@ -2,12 +2,22 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 
+import type { NotificationsService } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { UpdateProfessionalProfileDto } from './dto/update-professional-profile.dto';
 import { ProfessionalsService, resolveCareType } from './professionals.service';
 
 // The real service pulls in @nestjs/config, which Jest cannot load as ESM; these tests pass a fake client.
 jest.mock('../prisma/prisma.service', () => ({ PrismaService: class {} }));
+jest.mock('../notifications/notifications.service', () => ({
+  NotificationsService: class {},
+}));
+
+/** Runs transactions against the same fake, which is enough when nothing needs rolling back. */
+const withTransactions = <T extends object>(prisma: T) =>
+  Object.assign(prisma, {
+    $transaction: (work: (tx: T) => Promise<unknown>) => work(prisma),
+  }) as unknown as PrismaService;
 
 const USER_ID = '22222222-2222-2222-2222-222222222222';
 
@@ -63,13 +73,16 @@ describe('resolveCareType', () => {
 describe('ProfessionalsService', () => {
   const findUnique = jest.fn();
   const update = jest.fn();
-  const service = new ProfessionalsService({
+  const notify = jest.fn();
+  const prisma = withTransactions({
     professionalProfile: { findUnique, update },
-  } as unknown as PrismaService);
+  });
+  const service = new ProfessionalsService(prisma, {
+    notify,
+  } as unknown as NotificationsService);
 
   beforeEach(() => {
-    findUnique.mockReset();
-    update.mockReset();
+    [findUnique, update, notify].forEach((mock) => mock.mockReset());
   });
 
   it('returns the profile with defaults, sorted days and completion', async () => {
@@ -127,6 +140,21 @@ describe('ProfessionalsService', () => {
       }),
     );
   });
+
+  it('tells the professional their profile was updated, in the same transaction', async () => {
+    findUnique.mockResolvedValue({
+      serviceCategory: 'childcare',
+      careType: null,
+    });
+    update.mockResolvedValue(record);
+
+    await service.updateMyProfile(USER_ID, { tagline: 'Patient and kind' });
+
+    expect(notify).toHaveBeenCalledWith(
+      [expect.objectContaining({ userId: USER_ID, title: 'Profile updated' })],
+      prisma,
+    );
+  });
 });
 
 describe('ProfessionalsService Find Care', () => {
@@ -134,12 +162,16 @@ describe('ProfessionalsService Find Care', () => {
   const count = jest.fn();
   const findMany = jest.fn();
   const findFirst = jest.fn();
-  const upsert = jest.fn();
+  const createMany = jest.fn();
   const deleteMany = jest.fn();
-  const service = new ProfessionalsService({
-    professionalProfile: { count, findMany, findFirst },
-    savedProfessional: { upsert, deleteMany },
-  } as unknown as PrismaService);
+  const notify = jest.fn();
+  const service = new ProfessionalsService(
+    withTransactions({
+      professionalProfile: { count, findMany, findFirst },
+      savedProfessional: { createMany, deleteMany },
+    }),
+    { notify } as unknown as NotificationsService,
+  );
 
   const listing = (overrides: object = {}) => ({
     ...record,
@@ -149,8 +181,8 @@ describe('ProfessionalsService Find Care', () => {
   });
 
   beforeEach(() => {
-    [count, findMany, findFirst, upsert, deleteMany].forEach((mock) =>
-      mock.mockReset(),
+    [count, findMany, findFirst, createMany, deleteMany, notify].forEach(
+      (mock) => mock.mockReset(),
     );
   });
 
@@ -222,14 +254,35 @@ describe('ProfessionalsService Find Care', () => {
     await expect(service.save(CLIENT_ID, USER_ID)).rejects.toBeInstanceOf(
       NotFoundException,
     );
-    expect(upsert).not.toHaveBeenCalled();
+    expect(createMany).not.toHaveBeenCalled();
 
     count.mockResolvedValue(1);
+    createMany.mockResolvedValue({ count: 1 });
     await service.save(CLIENT_ID, USER_ID);
-    expect(upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        create: { clientId: CLIENT_ID, professionalId: USER_ID },
-      }),
+    expect(createMany).toHaveBeenCalledWith({
+      data: { clientId: CLIENT_ID, professionalId: USER_ID },
+      skipDuplicates: true,
+    });
+  });
+
+  it('notifies the professional the first time a client saves them, not on repeats', async () => {
+    count.mockResolvedValue(1);
+    createMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+
+    await service.save(CLIENT_ID, USER_ID);
+    await service.save(CLIENT_ID, USER_ID);
+
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          userId: USER_ID,
+          title: 'Your profile was saved',
+        }),
+      ],
+      expect.anything(),
     );
   });
 

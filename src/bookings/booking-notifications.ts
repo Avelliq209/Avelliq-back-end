@@ -1,0 +1,65 @@
+import type { Prisma } from '../generated/prisma/client';
+import {
+  type BookingParties,
+  formatBookingDate,
+  notificationTemplates,
+} from '../notifications/notification-templates';
+import type { NotificationDelivery } from '../notifications/notifications.service';
+
+export const BOOKING_PARTIES_SELECT = {
+  clientId: true,
+  professionalId: true,
+  startsAt: true,
+  timeZone: true,
+  totalCents: true,
+  client: {
+    select: { email: true, clientProfile: { select: { fullName: true } } },
+  },
+  professional: {
+    select: {
+      email: true,
+      professionalProfile: { select: { firstName: true, lastName: true } },
+    },
+  },
+} satisfies Prisma.BookingSelect;
+
+export type BookingWithParties = Prisma.BookingGetPayload<{
+  select: typeof BOOKING_PARTIES_SELECT;
+}>;
+
+export type PaymentOutcome = 'paid' | 'cancelled';
+
+function partiesOf(booking: BookingWithParties): BookingParties {
+  const { client, professional } = booking;
+  const pro = professional.professionalProfile;
+  return {
+    clientName: client.clientProfile?.fullName ?? client.email,
+    professionalName: pro
+      ? `${pro.firstName} ${pro.lastName}`
+      : professional.email,
+    date: formatBookingDate(booking.startsAt, booking.timeZone),
+  };
+}
+
+/** Who hears about a booking's payment settling, and what they are told. */
+export function bookingNotifications(
+  booking: BookingWithParties,
+  outcome: PaymentOutcome,
+): NotificationDelivery[] {
+  const parties = partiesOf(booking);
+  const { clientId, professionalId } = booking;
+
+  if (outcome === 'cancelled') {
+    return [
+      { userId: clientId, ...notificationTemplates.bookingCancelled(parties) },
+    ];
+  }
+  return [
+    { userId: clientId, ...notificationTemplates.bookingConfirmed(parties) },
+    {
+      userId: clientId,
+      ...notificationTemplates.paymentSucceeded(booking.totalCents),
+    },
+    { userId: professionalId, ...notificationTemplates.newBooking(parties) },
+  ];
+}

@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 
 import type { EnvironmentVariables } from '../config/environment';
 import { MailModule } from '../mail/mail.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { AuthCookiesService } from './auth-cookies.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -24,6 +25,7 @@ import { SessionsService } from './sessions.service';
       }),
     }),
     MailModule,
+    NotificationsModule,
   ],
   controllers: [AuthController],
   providers: [

@@ -19,6 +19,7 @@ import {
 } from './config/environment';
 import { buildLoggerConfig } from './config/logger.config';
 import { HealthModule } from './health/health.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ProfessionalsModule } from './professionals/professionals.module';
@@ -46,6 +47,7 @@ import { ProfessionalsModule } from './professionals/professionals.module';
     AuthModule,
     BookingsModule,
     DashboardModule,
+    NotificationsModule,
     ProfessionalsModule,
   ],
   controllers: [AppController],
