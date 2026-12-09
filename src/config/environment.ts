@@ -63,11 +63,11 @@ export class EnvironmentVariables {
   @IsNotEmpty()
   MAIL_FROM: string;
 
-  /** Optional outside production so the app runs before Stripe is set up; checkout then returns 503. */
-  @ValidateIf(
-    (env: EnvironmentVariables) =>
-      env.NODE_ENV === NodeEnvironment.Production ||
-      Boolean(env.STRIPE_SECRET_KEY),
+  /** Optional until Stripe is set up; checkout returns 503 without it. */
+  @ValidateIf((env: EnvironmentVariables) =>
+    // TODO: require the key in production again once we have one:
+    // env.NODE_ENV === NodeEnvironment.Production ||
+    Boolean(env.STRIPE_SECRET_KEY),
   )
   @Matches(/^(sk|rk)_(test|live)_\w+$/, {
     message: 'STRIPE_SECRET_KEY must be a Stripe secret or restricted key',
