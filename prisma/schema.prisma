@@ -12,6 +12,8 @@ enum Role {
   CLIENT
   PROFESSIONAL
   AGENCY
+  /// Created only with `npm run admin:create`; there is no public sign-up.
+  ADMIN
 }
 
 enum ProfessionalApplicationStatus {

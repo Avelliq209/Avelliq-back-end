@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -24,6 +25,19 @@ import { EmailVerificationService } from './email-verification.service';
 import { type IssuedSession, SessionsService } from './sessions.service';
 
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password.';
+
+// Keyed by the dashboard the person tried to sign in to. Shown only after the password checks
+// out, so it reveals nothing to someone without it.
+const WRONG_ROLE_MESSAGES: Record<Role, string> = {
+  [Role.CLIENT]:
+    'Your account does not have permission to access the client dashboard.',
+  [Role.PROFESSIONAL]:
+    'Your account does not have permission to access the professional dashboard.',
+  [Role.AGENCY]:
+    'Your account does not have permission to access the agency dashboard.',
+  [Role.ADMIN]:
+    'Your account does not have permission to access the admin dashboard.',
+};
 
 @Injectable()
 export class AuthService {
@@ -119,6 +133,9 @@ export class AuthService {
     const isPasswordValid = await argon2.verify(passwordHash, dto.password);
     if (!user || !isPasswordValid) {
       throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
+    }
+    if (user.role !== dto.role) {
+      throw new ForbiddenException(WRONG_ROLE_MESSAGES[dto.role]);
     }
 
     const session = await this.sessions.start(
