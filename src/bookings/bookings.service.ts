@@ -25,6 +25,7 @@ import {
 } from './booking-queries';
 import {
   assertBookableSchedule,
+  assertTimeRange,
   createBookingReference,
   describeCard,
   priceBooking,
@@ -46,8 +47,8 @@ import type {
   CreateBookingDto,
 } from './dto/create-booking.dto';
 
-/** Enough for a month view; keeps a single request from scanning a client's whole history. */
-const MAX_SCHEDULE_RANGE_MS = 62 * 24 * 60 * 60 * 1000;
+/** Enough for a month view. */
+const MAX_SCHEDULE_RANGE_DAYS = 62;
 const REFERENCE_ATTEMPTS = 3;
 const BOOKING_NOT_FOUND_MESSAGE = 'Booking not found.';
 const PROFESSIONAL_NOT_FOUND_MESSAGE = 'Professional not found.';
@@ -77,15 +78,7 @@ export class BookingsService {
     from: Date,
     to: Date,
   ): Promise<BookingSummaryDto[]> {
-    const range = to.getTime() - from.getTime();
-    if (range <= 0) {
-      throw new BadRequestException('"to" must be after "from".');
-    }
-    if (range > MAX_SCHEDULE_RANGE_MS) {
-      throw new BadRequestException(
-        'The schedule range can span at most 62 days.',
-      );
-    }
+    assertTimeRange(from, to, MAX_SCHEDULE_RANGE_DAYS);
 
     const bookings = await this.prisma.booking.findMany({
       where: {

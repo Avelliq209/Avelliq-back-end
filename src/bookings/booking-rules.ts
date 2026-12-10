@@ -94,6 +94,19 @@ export function assertBookableSchedule({
   if (problem) throw new BadRequestException(problem[1]);
 }
 
+/** Bounds every range query so one request never scans a user's whole history. */
+export function assertTimeRange(from: Date, to: Date, maxDays: number): void {
+  const range = to.getTime() - from.getTime();
+  if (range <= 0) {
+    throw new BadRequestException('"to" must be after "from".');
+  }
+  if (range > maxDays * DAY_MS) {
+    throw new BadRequestException(
+      `The range can span at most ${maxDays} days.`,
+    );
+  }
+}
+
 export function priceBooking(
   startsAt: Date,
   endsAt: Date,
