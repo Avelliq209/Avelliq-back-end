@@ -9,6 +9,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { BookingsModule } from './bookings/bookings.module';
+import { ConversationsModule } from './conversations/conversations.module';
 import { CryptoModule } from './common/crypto/crypto.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -48,6 +49,7 @@ import { ProfessionalsModule } from './professionals/professionals.module';
     AuthModule,
     AdminModule,
     BookingsModule,
+    ConversationsModule,
     DashboardModule,
     NotificationsModule,
     ProfessionalsModule,
