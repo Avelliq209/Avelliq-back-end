@@ -63,3 +63,27 @@ export function bookingNotifications(
     { userId: professionalId, ...notificationTemplates.newBooking(parties) },
   ];
 }
+
+export function cancellationNotifications(
+  booking: BookingWithParties,
+  refunded: boolean,
+): NotificationDelivery[] {
+  const parties = partiesOf(booking);
+  const { clientId, professionalId, totalCents } = booking;
+
+  const refund = {
+    userId: clientId,
+    ...notificationTemplates.refundIssued(totalCents),
+  };
+  return [
+    {
+      userId: clientId,
+      ...notificationTemplates.cancellationConfirmed(parties),
+    },
+    ...(refunded ? [refund] : []),
+    {
+      userId: professionalId,
+      ...notificationTemplates.bookingCancelledByClient(parties),
+    },
+  ];
+}

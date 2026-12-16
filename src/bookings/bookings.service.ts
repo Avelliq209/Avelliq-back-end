@@ -1,6 +1,7 @@
 import {
   BadGatewayException,
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -17,9 +18,13 @@ import { LISTED_PROFILE_WHERE } from '../professionals/profile-completion';
 import {
   BOOKING_PARTIES_SELECT,
   bookingNotifications,
+  cancellationNotifications,
   type PaymentOutcome,
 } from './booking-notifications';
 import {
+  type BookingSlot,
+  OPEN_BOOKING_STATUSES,
+  overlappingBookingsWhere,
   SCHEDULED_BOOKING_STATUSES,
   VISIBLE_BOOKING_STATUSES,
 } from './booking-queries';
@@ -28,6 +33,7 @@ import {
   assertTimeRange,
   createBookingReference,
   describeCard,
+  getRefundDeadline,
   priceBooking,
 } from './booking-rules';
 import {
@@ -42,6 +48,7 @@ import {
   type BookingSummaryDto,
   toBookingSummary,
 } from './dto/booking-summary.dto';
+import type { CancelBookingDto } from './dto/cancel-booking.dto';
 import type {
   BookingCareDetails,
   CreateBookingDto,
@@ -50,10 +57,16 @@ import type {
 /** Enough for a month view. */
 const MAX_SCHEDULE_RANGE_DAYS = 62;
 const REFERENCE_ATTEMPTS = 3;
+/** How long an unfinished checkout keeps its slot from other clients. */
+const UNPAID_HOLD_MS = 30 * 60 * 1000;
 const BOOKING_NOT_FOUND_MESSAGE = 'Booking not found.';
 const PROFESSIONAL_NOT_FOUND_MESSAGE = 'Professional not found.';
 const PAYMENT_UNAVAILABLE_MESSAGE =
   "We couldn't reach the payment provider. You have not been charged.";
+const SLOT_TAKEN_MESSAGE =
+  'This professional is already booked at that time. Choose another time.';
+const REFUND_FAILED_MESSAGE =
+  "We couldn't refund your payment, so your booking was not cancelled.";
 
 const isUniqueViolation = (error: unknown) =>
   typeof error === 'object' &&
@@ -150,7 +163,8 @@ export class BookingsService {
       professional.hourlyRate,
     );
 
-    const booking = await this.insertWithUniqueReference({
+    await this.releaseUnpaidHolds(clientId, dto, now);
+    const booking = await this.reserveSlot({
       clientId,
       professionalId: dto.professionalId,
       serviceCategory: professional.serviceCategory,
@@ -230,6 +244,69 @@ export class BookingsService {
     return this.toDetail(updated);
   }
 
+  /**
+   * Refunds before updating the booking: a failed refund leaves the booking in place, and the
+   * idempotency key makes a retry or a double click reuse the first refund.
+   */
+  async cancelBooking(
+    clientId: string,
+    reference: string,
+    { refundExpected }: CancelBookingDto,
+    now = new Date(),
+  ): Promise<BookingDetailDto> {
+    const booking = await this.prisma.booking.findFirst({
+      where: { clientId, reference, status: { in: VISIBLE_BOOKING_STATUSES } },
+      select: {
+        id: true,
+        status: true,
+        startsAt: true,
+        paidAt: true,
+        paymentIntentId: true,
+      },
+    });
+    if (!booking) throw new NotFoundException(BOOKING_NOT_FOUND_MESSAGE);
+    if (booking.status === 'CANCELLED') {
+      throw new ConflictException('This booking is already cancelled.');
+    }
+    if (
+      !OPEN_BOOKING_STATUSES.includes(booking.status) ||
+      booking.startsAt <= now
+    ) {
+      throw new ConflictException(
+        'This booking has already started, so it can no longer be cancelled.',
+      );
+    }
+
+    const refundIntentId =
+      booking.paidAt && now <= getRefundDeadline(booking.startsAt)
+        ? booking.paymentIntentId
+        : null;
+    if (refundExpected && !refundIntentId) {
+      throw new ConflictException(
+        'The free cancellation period for this booking has ended.',
+      );
+    }
+    if (refundIntentId) await this.refundPayment(refundIntentId, booking.id);
+
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.booking.updateMany({
+        where: { id: booking.id, status: { in: OPEN_BOOKING_STATUSES } },
+        data: { status: 'CANCELLED', refundedAt: refundIntentId ? now : null },
+      });
+      if (count === 0) return;
+
+      const parties = await tx.booking.findUniqueOrThrow({
+        where: { id: booking.id },
+        select: BOOKING_PARTIES_SELECT,
+      });
+      await this.notifications.notify(
+        cancellationNotifications(parties, refundIntentId !== null),
+        tx,
+      );
+    });
+    return this.getBooking(clientId, reference);
+  }
+
   async handleStripeEvent(event: Stripe.Event): Promise<void> {
     if (
       event.type !== 'payment_intent.succeeded' &&
@@ -299,20 +376,98 @@ export class BookingsService {
     });
   }
 
-  private async insertWithUniqueReference(
-    data: Omit<Prisma.BookingUncheckedCreateInput, 'reference'>,
+  private async refundPayment(paymentIntentId: string, bookingId: string) {
+    let refund: Stripe.Refund;
+    try {
+      refund = await this.stripe.client.refunds.create(
+        {
+          payment_intent: paymentIntentId,
+          reason: 'requested_by_customer',
+          metadata: { bookingId },
+        },
+        { idempotencyKey: `refund-${bookingId}` },
+      );
+    } catch (error) {
+      if (
+        error instanceof Stripe.errors.StripeError &&
+        error.code === 'charge_already_refunded'
+      ) {
+        return;
+      }
+      this.logger.error('Refunding a booking failed', error);
+      throw new BadGatewayException(REFUND_FAILED_MESSAGE);
+    }
+    if (refund.status === 'failed' || refund.status === 'canceled') {
+      this.logger.error(`Refund ${refund.id} ended as ${refund.status}`);
+      throw new BadGatewayException(REFUND_FAILED_MESSAGE);
+    }
+  }
+
+  /**
+   * Frees slots held by checkouts that were never paid: the client's own earlier attempt, or
+   * anyone's after the hold runs out. The payment is cancelled first so it cannot succeed later.
+   */
+  private async releaseUnpaidHolds(
+    clientId: string,
+    slot: BookingSlot,
+    now: Date,
+  ) {
+    const holds = await this.prisma.booking.findMany({
+      where: {
+        ...overlappingBookingsWhere(slot),
+        status: 'AWAITING_PAYMENT',
+        OR: [
+          { clientId, paymentIntentId: { not: null } },
+          { createdAt: { lt: new Date(now.getTime() - UNPAID_HOLD_MS) } },
+        ],
+      },
+      select: { id: true, paymentIntentId: true },
+    });
+
+    for (const { id, paymentIntentId } of holds) {
+      if (paymentIntentId) await this.cancelPaymentIntent(paymentIntentId);
+      await this.prisma.booking.deleteMany({ where: { id, paidAt: null } });
+    }
+  }
+
+  private async cancelPaymentIntent(paymentIntentId: string) {
+    try {
+      await this.stripe.client.paymentIntents.cancel(paymentIntentId);
+    } catch (error) {
+      // Stripe refuses when the payment went through in the meantime, so the slot is taken.
+      if (error instanceof Stripe.errors.StripeInvalidRequestError) {
+        throw new ConflictException(SLOT_TAKEN_MESSAGE);
+      }
+      this.logger.error('Cancelling a PaymentIntent failed', error);
+      throw new BadGatewayException(PAYMENT_UNAVAILABLE_MESSAGE);
+    }
+  }
+
+  /** Locks per professional, so two clients checking out at once cannot both take a slot. */
+  private async reserveSlot(
+    data: Omit<Prisma.BookingUncheckedCreateInput, 'reference'> & BookingSlot,
   ) {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await this.prisma.booking.create({
-          data: {
-            ...data,
-            reference: createBookingReference(
-              new Date(data.startsAt),
-              data.timeZone,
-            ),
-          },
-          select: { id: true, reference: true },
+        return await this.prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${data.professionalId}, 0))`;
+
+          const taken = await tx.booking.findFirst({
+            where: {
+              ...overlappingBookingsWhere(data),
+              status: { not: 'CANCELLED' },
+            },
+            select: { id: true },
+          });
+          if (taken) throw new ConflictException(SLOT_TAKEN_MESSAGE);
+
+          return tx.booking.create({
+            data: {
+              ...data,
+              reference: createBookingReference(data.startsAt, data.timeZone),
+            },
+            select: { id: true, reference: true },
+          });
         });
       } catch (error) {
         if (!isUniqueViolation(error) || attempt >= REFERENCE_ATTEMPTS) {

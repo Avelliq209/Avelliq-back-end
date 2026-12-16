@@ -9,6 +9,8 @@ export const SLOT_MINUTES = 30;
 export const MIN_DURATION_HOURS = 1;
 export const MAX_DURATION_HOURS = 16;
 export const MAX_DAYS_AHEAD = 90;
+/** Cancelling at least this long before the start returns the whole payment; later returns nothing. */
+export const FREE_CANCELLATION_HOURS = 24;
 /** Whole US dollars, mirrored by SERVICE_FEE in the client's bookings pricing. */
 export const SERVICE_FEE_DOLLARS = 10;
 
@@ -51,6 +53,9 @@ export function createBookingReference(startsAt: Date, timeZone: string) {
   ).join('');
   return `AV-${compactDateIn(startsAt, timeZone)}-${suffix}`;
 }
+
+export const getRefundDeadline = (startsAt: Date) =>
+  new Date(startsAt.getTime() - FREE_CANCELLATION_HOURS * HOUR_MS);
 
 interface ScheduleCheck {
   startsAt: Date;

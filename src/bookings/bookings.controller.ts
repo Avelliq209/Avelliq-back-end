@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 
 import type { AuthenticatedUser } from '../common/auth/authenticated-user';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -9,6 +18,7 @@ import type {
   CreateBookingResultDto,
 } from './dto/booking-detail.dto';
 import type { BookingSummaryDto } from './dto/booking-summary.dto';
+import { CancelBookingDto } from './dto/cancel-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { ScheduleQueryDto } from './dto/schedule-query.dto';
 
@@ -54,5 +64,15 @@ export class BookingsController {
     @Param('reference') reference: string,
   ): Promise<BookingDetailDto> {
     return this.bookings.syncPayment(user.id, reference);
+  }
+
+  @Post(':reference/cancel')
+  @HttpCode(HttpStatus.OK)
+  cancelBooking(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('reference') reference: string,
+    @Body() dto: CancelBookingDto,
+  ): Promise<BookingDetailDto> {
+    return this.bookings.cancelBooking(user.id, reference, dto);
   }
 }

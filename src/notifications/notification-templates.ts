@@ -129,4 +129,37 @@ export const notificationTemplates = {
       href: LINKS.clientBookings,
     };
   },
+
+  cancellationConfirmed({
+    professionalName,
+    date,
+  }: BookingParties): NotificationContent {
+    return {
+      category: 'BOOKING',
+      title: 'Booking cancelled',
+      body: `You cancelled your booking with ${professionalName} for ${date}.`,
+      href: LINKS.clientBookings,
+    };
+  },
+
+  refundIssued(totalCents: number): NotificationContent {
+    return {
+      category: 'PAYMENT',
+      title: 'Refund issued',
+      body: `Your refund of ${formatCents(totalCents)} is on its way to your card. It can take 5 to 10 business days to appear.`,
+      href: LINKS.clientPayments,
+    };
+  },
+
+  bookingCancelledByClient({
+    clientName,
+    date,
+  }: BookingParties): NotificationContent {
+    return {
+      category: 'BOOKING',
+      title: 'Booking cancelled',
+      body: `${clientName} cancelled their booking with you for ${date}.`,
+      href: LINKS.professionalBookings,
+    };
+  },
 };

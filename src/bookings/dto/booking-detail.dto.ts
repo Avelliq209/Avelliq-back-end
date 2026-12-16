@@ -1,4 +1,5 @@
 import type { Prisma } from '../../generated/prisma/client';
+import { getRefundDeadline } from '../booking-rules';
 import {
   BOOKING_SUMMARY_SELECT,
   type BookingSummaryDto,
@@ -32,6 +33,10 @@ export class BookingDetailDto implements BookingSummaryDto {
   paymentLabel: string;
   /** ISO time the card was charged; null until the payment succeeds. */
   paidAt: string | null;
+  /** ISO time the payment was returned in full; null when it was not refunded. */
+  refundedAt: string | null;
+  /** Last ISO time cancelling still returns the payment; null when nothing was charged. */
+  refundableUntil: string | null;
 }
 
 export const BOOKING_DETAIL_SELECT = {
@@ -44,6 +49,7 @@ export const BOOKING_DETAIL_SELECT = {
   totalCents: true,
   paymentMethodLabel: true,
   paidAt: true,
+  refundedAt: true,
 } satisfies Prisma.BookingSelect;
 
 export type BookingForDetail = Prisma.BookingGetPayload<{
@@ -72,6 +78,10 @@ export function toBookingDetail(
     },
     paymentLabel: booking.paymentMethodLabel,
     paidAt: booking.paidAt?.toISOString() ?? null,
+    refundedAt: booking.refundedAt?.toISOString() ?? null,
+    refundableUntil: booking.paidAt
+      ? getRefundDeadline(booking.startsAt).toISOString()
+      : null,
   };
 }
 

@@ -1,3 +1,4 @@
+import type { Prisma } from '../generated/prisma/client';
 import type { BookingStatus } from '../generated/prisma/enums';
 
 /** Checkout creates a booking before the card is charged; it stays out of sight until paid. */
@@ -14,9 +15,30 @@ export const SCHEDULED_BOOKING_STATUSES: BookingStatus[] = [
   'COMPLETED',
 ];
 
+/** Bookings that have not happened yet, so they can still be cancelled. */
+export const OPEN_BOOKING_STATUSES: BookingStatus[] = ['PENDING', 'CONFIRMED'];
+
+export interface BookingSlot {
+  professionalId: string;
+  startsAt: Date;
+  endsAt: Date;
+}
+
+/** Back-to-back bookings do not overlap. */
+export const overlappingBookingsWhere = ({
+  professionalId,
+  startsAt,
+  endsAt,
+}: BookingSlot) =>
+  ({
+    professionalId,
+    startsAt: { lt: endsAt },
+    endsAt: { gt: startsAt },
+  }) satisfies Prisma.BookingWhereInput;
+
 /** Pending and confirmed bookings that have not ended yet. Mirrors isUpcoming in the client. */
 export const upcomingBookingsWhere = (clientId: string, now: Date) => ({
   clientId,
-  status: { in: ['PENDING' as const, 'CONFIRMED' as const] },
+  status: { in: OPEN_BOOKING_STATUSES },
   endsAt: { gt: now },
 });

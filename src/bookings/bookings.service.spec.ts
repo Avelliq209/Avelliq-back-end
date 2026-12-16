@@ -92,6 +92,7 @@ describe('BookingsService', () => {
       findUniqueOrThrow: jest.fn(),
     },
     $transaction: jest.fn(),
+    $executeRaw: jest.fn(),
   };
   const notifications = { notify: jest.fn() };
   const paymentIntents = { create: jest.fn(), retrieve: jest.fn() };
@@ -116,6 +117,7 @@ describe('BookingsService', () => {
       hourlyRate: 20,
       availableDays: [2],
     });
+    prisma.booking.findMany.mockResolvedValue([]);
     prisma.booking.create.mockResolvedValue({
       id: BOOKING_ID,
       reference: 'AV-261208-ABCD',

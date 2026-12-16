@@ -189,6 +189,8 @@ model Booking {
   /// e.g. "Visa ending in 4242".
   paymentMethodLabel String        @default("")
   paidAt             DateTime?
+  /// Set when the whole payment was returned; refunds are never partial.
+  refundedAt         DateTime?
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
 
