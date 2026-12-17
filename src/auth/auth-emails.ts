@@ -11,6 +11,7 @@ export function buildVerificationCodeEmail(
   to: string,
   code: string,
   validForMinutes: number,
+  clientUrl: string,
 ): MailMessage {
   const codeBlock = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px">
 <tr><td align="center" style="background-color:${EMAIL_BRAND.sand};border-radius:12px;padding:20px 12px;font-family:${EMAIL_BRAND.bodyFont};font-size:34px;font-weight:700;line-height:40px;letter-spacing:10px;color:${EMAIL_BRAND.primary}">${escapeHtml(code)}</td></tr>
@@ -21,6 +22,7 @@ export function buildVerificationCodeEmail(
     subject: `${code} is your Avelliq verification code`,
     text: `Your Avelliq verification code is ${code}. It expires in ${validForMinutes} minutes. If you did not request it, you can ignore this email.`,
     html: renderEmailLayout({
+      clientUrl,
       preheader: `Your code expires in ${validForMinutes} minutes.`,
       heading: 'Verify your email',
       content: [
@@ -40,12 +42,14 @@ export function buildPasswordResetEmail(
   to: string,
   resetUrl: string,
   validForMinutes: number,
+  clientUrl: string,
 ): MailMessage {
   return {
     to,
     subject: 'Reset your Avelliq password',
     text: `Reset your Avelliq password here: ${resetUrl}\nThe link expires in ${validForMinutes} minutes. If you did not ask to reset your password, you can ignore this email.`,
     html: renderEmailLayout({
+      clientUrl,
       preheader: `This link expires in ${validForMinutes} minutes.`,
       heading: 'Reset your password',
       content: [

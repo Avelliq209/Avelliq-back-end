@@ -13,7 +13,10 @@ export const EMAIL_BRAND = {
   bodyFont: "Montserrat, 'Helvetica Neue', Helvetica, Arial, sans-serif",
 } as const;
 
+const EMAIL_LOGO_PATH = '/images/email/logo-green.png';
+
 interface EmailLayoutOptions {
+  clientUrl: string;
   preheader: string;
   heading: string;
   content: string;
@@ -41,11 +44,13 @@ export function emailButton(href: string, label: string): string {
 }
 
 export function renderEmailLayout({
+  clientUrl,
   preheader,
   heading,
   content,
 }: EmailLayoutOptions): string {
   const year = new Date().getFullYear();
+  const logoUrl = new URL(EMAIL_LOGO_PATH, clientUrl).toString();
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -62,10 +67,7 @@ export function renderEmailLayout({
 <tr><td align="center" style="padding:40px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">
 <tr><td style="padding:0 8px 24px">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td width="36" height="36" align="center" valign="middle" bgcolor="${EMAIL_BRAND.primary}" style="width:36px;height:36px;border-radius:6px;font-family:${EMAIL_BRAND.headingFont};font-size:20px;line-height:36px;color:#FFFFFF">A</td>
-<td style="padding-left:10px;font-family:${EMAIL_BRAND.headingFont};font-size:24px;line-height:36px;color:${EMAIL_BRAND.primary}">Avelliq</td>
-</tr></table>
+<img src="${escapeHtml(logoUrl)}" width="164" height="24" alt="Avelliq" style="display:block;width:164px;height:24px;border:0;font-family:${EMAIL_BRAND.headingFont};font-size:24px;line-height:24px;color:${EMAIL_BRAND.primary}">
 </td></tr>
 <tr><td style="background-color:${EMAIL_BRAND.card};border:1px solid ${EMAIL_BRAND.border};border-radius:16px;padding:40px 36px">
 <h1 style="margin:0 0 16px;font-family:${EMAIL_BRAND.headingFont};font-size:26px;font-weight:600;line-height:34px;color:${EMAIL_BRAND.ink}">${escapeHtml(heading)}</h1>

@@ -5,10 +5,12 @@ import {
   HttpStatus,
   Injectable,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { timingSafeEqual } from 'node:crypto';
 
 import { generateNumericCode, hashToken } from '../common/crypto/tokens';
+import type { EnvironmentVariables } from '../config/environment';
 import { Mailer } from '../mail/mailer';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -35,6 +37,7 @@ export class EmailVerificationService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly mailer: Mailer,
+    private readonly config: ConfigService<EnvironmentVariables, true>,
   ) {}
 
   async sendCode(email: string): Promise<void> {
@@ -69,6 +72,7 @@ export class EmailVerificationService {
         email,
         code,
         EMAIL_VERIFICATION_CODE_TTL_MS / 60_000,
+        this.config.get('CLIENT_URL', { infer: true }),
       ),
     );
   }

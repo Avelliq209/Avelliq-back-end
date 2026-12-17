@@ -39,10 +39,8 @@ export class PasswordResetService {
       },
     });
 
-    const resetUrl = new URL(
-      '/reset-password',
-      this.config.get('CLIENT_URL', { infer: true }),
-    );
+    const clientUrl = this.config.get('CLIENT_URL', { infer: true });
+    const resetUrl = new URL('/reset-password', clientUrl);
     resetUrl.searchParams.set('token', token);
 
     await this.mailer.send(
@@ -50,6 +48,7 @@ export class PasswordResetService {
         email,
         resetUrl.toString(),
         PASSWORD_RESET_TOKEN_TTL_MS / 60_000,
+        clientUrl,
       ),
     );
   }
