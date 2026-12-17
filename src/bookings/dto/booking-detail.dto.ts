@@ -1,5 +1,5 @@
 import type { Prisma } from '../../generated/prisma/client';
-import { getRefundDeadline } from '../booking-rules';
+import { getFreeChangeDeadline } from '../booking-rules';
 import {
   BOOKING_SUMMARY_SELECT,
   type BookingSummaryDto,
@@ -37,6 +37,8 @@ export class BookingDetailDto implements BookingSummaryDto {
   refundedAt: string | null;
   /** Last ISO time cancelling still returns the payment; null when nothing was charged. */
   refundableUntil: string | null;
+  /** Last ISO time the booking can move to another date or time. */
+  reschedulableUntil: string;
 }
 
 export const BOOKING_DETAIL_SELECT = {
@@ -62,6 +64,9 @@ export function toBookingDetail(
   booking: BookingForDetail,
   care: BookingCareDetails,
 ): BookingDetailDto {
+  const freeChangeDeadline = getFreeChangeDeadline(
+    booking.startsAt,
+  ).toISOString();
   const hours =
     (booking.endsAt.getTime() - booking.startsAt.getTime()) / 3_600_000;
 
@@ -79,9 +84,8 @@ export function toBookingDetail(
     paymentLabel: booking.paymentMethodLabel,
     paidAt: booking.paidAt?.toISOString() ?? null,
     refundedAt: booking.refundedAt?.toISOString() ?? null,
-    refundableUntil: booking.paidAt
-      ? getRefundDeadline(booking.startsAt).toISOString()
-      : null,
+    refundableUntil: booking.paidAt ? freeChangeDeadline : null,
+    reschedulableUntil: freeChangeDeadline,
   };
 }
 

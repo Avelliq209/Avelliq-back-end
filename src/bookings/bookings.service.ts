@@ -20,6 +20,7 @@ import {
   bookingNotifications,
   cancellationNotifications,
   type PaymentOutcome,
+  rescheduleNotifications,
 } from './booking-notifications';
 import {
   type BookingSlot,
@@ -32,8 +33,9 @@ import {
   assertBookableSchedule,
   assertTimeRange,
   createBookingReference,
+  FREE_CHANGE_HOURS,
   describeCard,
-  getRefundDeadline,
+  getFreeChangeDeadline,
   priceBooking,
 } from './booking-rules';
 import {
@@ -53,6 +55,7 @@ import type {
   BookingCareDetails,
   CreateBookingDto,
 } from './dto/create-booking.dto';
+import type { RescheduleBookingDto } from './dto/reschedule-booking.dto';
 
 /** Enough for a month view. */
 const MAX_SCHEDULE_RANGE_DAYS = 62;
@@ -254,31 +257,9 @@ export class BookingsService {
     { refundExpected }: CancelBookingDto,
     now = new Date(),
   ): Promise<BookingDetailDto> {
-    const booking = await this.prisma.booking.findFirst({
-      where: { clientId, reference, status: { in: VISIBLE_BOOKING_STATUSES } },
-      select: {
-        id: true,
-        status: true,
-        startsAt: true,
-        paidAt: true,
-        paymentIntentId: true,
-      },
-    });
-    if (!booking) throw new NotFoundException(BOOKING_NOT_FOUND_MESSAGE);
-    if (booking.status === 'CANCELLED') {
-      throw new ConflictException('This booking is already cancelled.');
-    }
-    if (
-      !OPEN_BOOKING_STATUSES.includes(booking.status) ||
-      booking.startsAt <= now
-    ) {
-      throw new ConflictException(
-        'This booking has already started, so it can no longer be cancelled.',
-      );
-    }
-
+    const booking = await this.findChangeableBooking(clientId, reference, now);
     const refundIntentId =
-      booking.paidAt && now <= getRefundDeadline(booking.startsAt)
+      booking.paidAt && now <= getFreeChangeDeadline(booking.startsAt)
         ? booking.paymentIntentId
         : null;
     if (refundExpected && !refundIntentId) {
@@ -307,6 +288,80 @@ export class BookingsService {
     return this.getBooking(clientId, reference);
   }
 
+  /** Moves a booking with its length and price unchanged, so no money moves. */
+  async rescheduleBooking(
+    clientId: string,
+    reference: string,
+    { startsAt, timeZone }: RescheduleBookingDto,
+    now = new Date(),
+  ): Promise<BookingDetailDto> {
+    const booking = await this.findChangeableBooking(clientId, reference, now);
+    // A later deadline would let a client move a booking out, then cancel it for a full refund.
+    if (now > getFreeChangeDeadline(booking.startsAt)) {
+      throw new ConflictException(
+        `Bookings can be rescheduled up to ${FREE_CHANGE_HOURS} hours before they start.`,
+      );
+    }
+    if (startsAt.getTime() === booking.startsAt.getTime()) {
+      throw new BadRequestException('Choose a different date or time.');
+    }
+
+    const professional = await this.prisma.professionalProfile.findFirst({
+      where: { ...LISTED_PROFILE_WHERE, userId: booking.professionalId },
+      select: { availableDays: true },
+    });
+    if (!professional) {
+      throw new ConflictException(
+        'This professional is not taking bookings right now.',
+      );
+    }
+
+    const slot: BookingSlot = {
+      professionalId: booking.professionalId,
+      startsAt,
+      endsAt: new Date(
+        startsAt.getTime() +
+          booking.endsAt.getTime() -
+          booking.startsAt.getTime(),
+      ),
+    };
+    assertBookableSchedule({
+      ...slot,
+      timeZone,
+      availableDays: professional.availableDays,
+      now,
+    });
+
+    await this.releaseUnpaidHolds(clientId, slot, now);
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockFreeSlot(tx, slot, booking.id);
+
+      const { count } = await tx.booking.updateMany({
+        where: {
+          id: booking.id,
+          status: { in: OPEN_BOOKING_STATUSES },
+          startsAt: booking.startsAt,
+        },
+        data: { startsAt: slot.startsAt, endsAt: slot.endsAt, timeZone },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'This booking was just changed. Refresh and try again.',
+        );
+      }
+
+      const parties = await tx.booking.findUniqueOrThrow({
+        where: { id: booking.id },
+        select: BOOKING_PARTIES_SELECT,
+      });
+      await this.notifications.notify(
+        rescheduleNotifications(parties, booking.startsAt),
+        tx,
+      );
+    });
+    return this.getBooking(clientId, reference);
+  }
+
   async handleStripeEvent(event: Stripe.Event): Promise<void> {
     if (
       event.type !== 'payment_intent.succeeded' &&
@@ -322,6 +377,39 @@ export class BookingsService {
       where: { id: bookingId },
     });
     if (exists) await this.applyPaymentIntent(intent, bookingId);
+  }
+
+  /** The client's own booking, as long as it is neither cancelled nor under way. */
+  private async findChangeableBooking(
+    clientId: string,
+    reference: string,
+    now: Date,
+  ) {
+    const booking = await this.prisma.booking.findFirst({
+      where: { clientId, reference, status: { in: VISIBLE_BOOKING_STATUSES } },
+      select: {
+        id: true,
+        professionalId: true,
+        status: true,
+        startsAt: true,
+        endsAt: true,
+        paidAt: true,
+        paymentIntentId: true,
+      },
+    });
+    if (!booking) throw new NotFoundException(BOOKING_NOT_FOUND_MESSAGE);
+    if (booking.status === 'CANCELLED') {
+      throw new ConflictException('This booking is already cancelled.');
+    }
+    if (
+      !OPEN_BOOKING_STATUSES.includes(booking.status) ||
+      booking.startsAt <= now
+    ) {
+      throw new ConflictException(
+        'This booking has already started, so it can no longer be changed.',
+      );
+    }
+    return booking;
   }
 
   /** Idempotent: webhooks and syncPayment may both report the same intent. */
@@ -443,24 +531,35 @@ export class BookingsService {
     }
   }
 
-  /** Locks per professional, so two clients checking out at once cannot both take a slot. */
+  /**
+   * Locks per professional until the transaction ends, so two clients cannot both take a slot.
+   * A booking being moved may overlap its own old time.
+   */
+  private async lockFreeSlot(
+    tx: Prisma.TransactionClient,
+    slot: BookingSlot,
+    movingBookingId?: string,
+  ) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${slot.professionalId}, 0))`;
+
+    const taken = await tx.booking.findFirst({
+      where: {
+        ...overlappingBookingsWhere(slot),
+        status: { not: 'CANCELLED' },
+        ...(movingBookingId && { id: { not: movingBookingId } }),
+      },
+      select: { id: true },
+    });
+    if (taken) throw new ConflictException(SLOT_TAKEN_MESSAGE);
+  }
+
   private async reserveSlot(
     data: Omit<Prisma.BookingUncheckedCreateInput, 'reference'> & BookingSlot,
   ) {
     for (let attempt = 1; ; attempt++) {
       try {
         return await this.prisma.$transaction(async (tx) => {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${data.professionalId}, 0))`;
-
-          const taken = await tx.booking.findFirst({
-            where: {
-              ...overlappingBookingsWhere(data),
-              status: { not: 'CANCELLED' },
-            },
-            select: { id: true },
-          });
-          if (taken) throw new ConflictException(SLOT_TAKEN_MESSAGE);
-
+          await this.lockFreeSlot(tx, data);
           return tx.booking.create({
             data: {
               ...data,

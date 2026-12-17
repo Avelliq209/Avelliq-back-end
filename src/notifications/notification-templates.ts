@@ -35,6 +35,19 @@ export const formatBookingDate = (startsAt: Date, timeZone: string) =>
     timeZone,
   }).format(startsAt);
 
+/** Like formatBookingDate with the time, for changes that may stay on the same day. */
+export const formatBookingDateTime = (startsAt: Date, timeZone: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone,
+  }).format(startsAt);
+
+export interface BookingMove {
+  from: string;
+  to: string;
+}
+
 export interface BookingParties {
   clientName: string;
   professionalName: string;
@@ -148,6 +161,30 @@ export const notificationTemplates = {
       title: 'Refund issued',
       body: `Your refund of ${formatCents(totalCents)} is on its way to your card. It can take 5 to 10 business days to appear.`,
       href: LINKS.clientPayments,
+    };
+  },
+
+  rescheduleConfirmed(
+    { professionalName }: BookingParties,
+    { from, to }: BookingMove,
+  ): NotificationContent {
+    return {
+      category: 'BOOKING',
+      title: 'Booking rescheduled',
+      body: `Your booking with ${professionalName} moved from ${from} to ${to}.`,
+      href: LINKS.clientBookings,
+    };
+  },
+
+  bookingRescheduledByClient(
+    { clientName }: BookingParties,
+    { from, to }: BookingMove,
+  ): NotificationContent {
+    return {
+      category: 'BOOKING',
+      title: 'Booking rescheduled',
+      body: `${clientName} moved their booking with you from ${from} to ${to}.`,
+      href: LINKS.professionalBookings,
     };
   },
 

@@ -20,6 +20,7 @@ import type {
 import type { BookingSummaryDto } from './dto/booking-summary.dto';
 import { CancelBookingDto } from './dto/cancel-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
+import { RescheduleBookingDto } from './dto/reschedule-booking.dto';
 import { ScheduleQueryDto } from './dto/schedule-query.dto';
 
 @Roles('CLIENT')
@@ -74,5 +75,15 @@ export class BookingsController {
     @Body() dto: CancelBookingDto,
   ): Promise<BookingDetailDto> {
     return this.bookings.cancelBooking(user.id, reference, dto);
+  }
+
+  @Post(':reference/reschedule')
+  @HttpCode(HttpStatus.OK)
+  rescheduleBooking(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('reference') reference: string,
+    @Body() dto: RescheduleBookingDto,
+  ): Promise<BookingDetailDto> {
+    return this.bookings.rescheduleBooking(user.id, reference, dto);
   }
 }

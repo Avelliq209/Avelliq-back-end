@@ -2,6 +2,7 @@ import type { Prisma } from '../generated/prisma/client';
 import {
   type BookingParties,
   formatBookingDate,
+  formatBookingDateTime,
   notificationTemplates,
 } from '../notifications/notification-templates';
 import type { NotificationDelivery } from '../notifications/notifications.service';
@@ -84,6 +85,30 @@ export function cancellationNotifications(
     {
       userId: professionalId,
       ...notificationTemplates.bookingCancelledByClient(parties),
+    },
+  ];
+}
+
+/** Takes the booking after the move; both times are read in the zone it is now booked in. */
+export function rescheduleNotifications(
+  booking: BookingWithParties,
+  previousStart: Date,
+): NotificationDelivery[] {
+  const parties = partiesOf(booking);
+  const { clientId, professionalId, startsAt, timeZone } = booking;
+  const move = {
+    from: formatBookingDateTime(previousStart, timeZone),
+    to: formatBookingDateTime(startsAt, timeZone),
+  };
+
+  return [
+    {
+      userId: clientId,
+      ...notificationTemplates.rescheduleConfirmed(parties, move),
+    },
+    {
+      userId: professionalId,
+      ...notificationTemplates.bookingRescheduledByClient(parties, move),
     },
   ];
 }
