@@ -3,7 +3,7 @@ import type { BookingSummaryDto } from '../../bookings/dto/booking-summary.dto';
 export class DashboardHeaderDto {
   fullName: string;
   firstName: string;
-  /** A client's city as entered at sign-up, or a professional's "City, ST"; null for other roles. */
+  /** A professional's "City, ST", or the city an older client account gave at sign-up; null otherwise. */
   location: string | null;
   unreadNotifications: number;
 }

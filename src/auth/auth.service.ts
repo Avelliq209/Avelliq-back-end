@@ -64,12 +64,7 @@ export class AuthService {
           termsAcceptedAt: new Date(),
           notifications: { create: notificationTemplates.welcome(Role.CLIENT) },
           clientProfile: {
-            create: {
-              fullName: dto.fullName,
-              phoneNumber: dto.phoneNumber,
-              city: dto.city,
-              homeAddress: dto.homeAddress,
-            },
+            create: { fullName: dto.fullName },
           },
         },
         select: USER_RESPONSE_SELECT,

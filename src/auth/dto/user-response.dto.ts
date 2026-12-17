@@ -1,6 +1,6 @@
 import type { Prisma } from '../../generated/prisma/client';
-import type {
-  ProfessionalApplicationStatus,
+import {
+  type ProfessionalApplicationStatus,
   Role,
 } from '../../generated/prisma/enums';
 
@@ -11,6 +11,8 @@ export class UserResponseDto {
   displayName: string;
   emailVerified: boolean;
   applicationStatus: ProfessionalApplicationStatus | null;
+  /** True while a client still has to answer the questionnaire that opens their dashboard. */
+  needsQuestionnaire: boolean;
 }
 
 export const USER_RESPONSE_SELECT = {
@@ -19,6 +21,7 @@ export const USER_RESPONSE_SELECT = {
   role: true,
   emailVerifiedAt: true,
   clientProfile: { select: { fullName: true } },
+  clientQuestionnaire: { select: { userId: true } },
   professionalProfile: {
     select: { firstName: true, lastName: true, applicationStatus: true },
   },
@@ -43,5 +46,6 @@ export function toUserResponse(user: UserForResponse): UserResponseDto {
     displayName,
     emailVerified: user.emailVerifiedAt !== null,
     applicationStatus: professionalProfile?.applicationStatus ?? null,
+    needsQuestionnaire: user.role === Role.CLIENT && !user.clientQuestionnaire,
   };
 }

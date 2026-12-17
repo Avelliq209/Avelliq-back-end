@@ -17,6 +17,7 @@ import { US_CITIES_BY_STATE } from '../data/us-cities';
 const PASSWORD_MIN_LENGTH = 8;
 // argon2 accepts long inputs, but an upper bound stops oversized payloads from burning CPU.
 const PASSWORD_MAX_LENGTH = 128;
+const ZIP_CODE_PATTERN = /^\d{5}(-\d{4})?$/;
 const PHONE_PATTERN = /^\+?[\d\s().-]{7,20}$/;
 
 export const EmailField = () =>
@@ -50,6 +51,12 @@ export const PhoneField = () =>
     Transform(trimString),
     IsString(),
     Matches(PHONE_PATTERN, { message: 'Enter a valid phone number.' }),
+  );
+
+export const ZipCodeField = () =>
+  applyDecorators(
+    Transform(trimString),
+    Matches(ZIP_CODE_PATTERN, { message: 'Enter a valid zip code.' }),
   );
 
 export function IsBirthDateAtLeastAge(

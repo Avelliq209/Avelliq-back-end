@@ -1,11 +1,6 @@
 import { Equals } from 'class-validator';
 
-import {
-  EmailField,
-  NewPasswordField,
-  PhoneField,
-  TextField,
-} from './validators';
+import { EmailField, NewPasswordField, TextField } from './validators';
 
 export class RegisterClientDto {
   @TextField(100, 2)
@@ -13,15 +8,6 @@ export class RegisterClientDto {
 
   @EmailField()
   email: string;
-
-  @PhoneField()
-  phoneNumber: string;
-
-  @TextField(100)
-  city: string;
-
-  @TextField(200)
-  homeAddress: string;
 
   @NewPasswordField()
   password: string;

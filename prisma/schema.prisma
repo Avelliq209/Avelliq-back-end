@@ -33,6 +33,7 @@ model User {
   updatedAt       DateTime  @updatedAt
 
   clientProfile       ClientProfile?
+  clientQuestionnaire ClientQuestionnaire?
   professionalProfile ProfessionalProfile?
   sessions            Session[]
   passwordResetTokens PasswordResetToken[]
@@ -53,13 +54,33 @@ model User {
 model ClientProfile {
   userId      String @id @db.Uuid
   fullName    String
-  phoneNumber String
-  city        String
-  homeAddress String
+  /// Contact details are no longer collected at sign-up; only older accounts have them.
+  phoneNumber String?
+  city        String?
+  homeAddress String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("client_profiles")
+}
+
+/// Answered once before the client dashboard opens. Values come from src/questionnaire/questionnaire-options.ts.
+model ClientQuestionnaire {
+  userId            String   @id @db.Uuid
+  supportRecipients String[]
+  supportAreas      String[]
+  supportFrequency  String
+  involvement       String
+  priorities        String[]
+  lifeSeasons       String[]
+  startTimeline     String
+  zipCode           String
+  completedAt       DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("client_questionnaires")
 }
 
 model ProfessionalProfile {

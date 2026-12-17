@@ -24,6 +24,7 @@ import {
   NewPasswordField,
   PhoneField,
   TextField,
+  ZipCodeField,
 } from './validators';
 
 export class RegisterProfessionalDto {
@@ -63,7 +64,7 @@ export class RegisterProfessionalDto {
   @TextField(200)
   homeAddress: string;
 
-  @Matches(/^\d{5}(-\d{4})?$/, { message: 'Enter a valid zip code.' })
+  @ZipCodeField()
   zipCode: string;
 
   @IsIn(SERVICE_CATEGORIES, { message: 'Select a service category.' })
