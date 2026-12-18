@@ -14,6 +14,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { StripeService } from '../payments/stripe.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { professionalName } from '../professionals/professional-name';
 import { LISTED_PROFILE_WHERE } from '../professionals/profile-completion';
 import {
   BOOKING_PARTIES_SELECT,
@@ -151,9 +152,10 @@ export class BookingsService {
         availableDays: true,
       },
     });
-    if (!professional?.hourlyRate) {
+    if (!professional?.hourlyRate || !professional.serviceCategory) {
       throw new NotFoundException(PROFESSIONAL_NOT_FOUND_MESSAGE);
     }
+    const { serviceCategory } = professional;
 
     assertBookableSchedule({
       ...dto,
@@ -170,7 +172,7 @@ export class BookingsService {
     const booking = await this.reserveSlot({
       clientId,
       professionalId: dto.professionalId,
-      serviceCategory: professional.serviceCategory,
+      serviceCategory,
       serviceDetail: professional.roleTitle,
       location: `At your home · ${dto.care.city}`,
       status: 'AWAITING_PAYMENT',
@@ -193,7 +195,7 @@ export class BookingsService {
           confirm: true,
           confirmation_token: dto.confirmationTokenId,
           allowed_payment_method_types: ['card'],
-          description: `${getCategoryLabelFor(professional.serviceCategory)} with ${professional.firstName} ${professional.lastName}`,
+          description: `${getCategoryLabelFor(serviceCategory)} with ${professionalName(professional)}`,
           metadata: { bookingId: booking.id, reference: booking.reference },
           expand: ['payment_method'],
         },

@@ -15,11 +15,7 @@ jest.mock('../notifications/notification-templates', () => ({
   notificationTemplates: {},
 }));
 jest.mock('./sessions.service', () => ({ SessionsService: class {} }));
-jest.mock('./email-verification.service', () => ({
-  EmailVerificationService: class {},
-}));
 import { AuthService } from './auth.service';
-import type { EmailVerificationService } from './email-verification.service';
 import type { SessionsService } from './sessions.service';
 
 const EMAIL = 'client@example.com';
@@ -40,11 +36,7 @@ async function buildService(role: Role) {
   } as unknown as PrismaService;
   const start = jest.fn().mockResolvedValue({ accessToken: 'a' });
   const sessions = { start } as unknown as SessionsService;
-  const service = new AuthService(
-    prisma,
-    sessions,
-    {} as EmailVerificationService,
-  );
+  const service = new AuthService(prisma, sessions);
   return { service, start };
 }
 

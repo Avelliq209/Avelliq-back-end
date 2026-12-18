@@ -6,6 +6,8 @@ import {
   toBookingSummary,
 } from '../bookings/dto/booking-summary.dto';
 import { PrismaService } from '../prisma/prisma.service';
+import { formatCityState } from '../professionals/dto/professional-profile.dto';
+import { professionalName } from '../professionals/professional-name';
 import type {
   DashboardHeaderDto,
   DashboardOverviewDto,
@@ -41,13 +43,12 @@ export class DashboardService {
 
     const { clientProfile: client, professionalProfile: pro } = user;
     const fullName =
-      client?.fullName ??
-      (pro ? `${pro.firstName} ${pro.lastName}` : user.email);
+      client?.fullName ?? (pro ? professionalName(pro) : user.email);
 
     return {
       fullName,
       firstName: pro?.firstName ?? firstNameOf(fullName),
-      location: client?.city ?? (pro ? `${pro.city}, ${pro.state}` : null),
+      location: client?.city ?? (pro ? formatCityState(pro) || null : null),
       unreadNotifications,
     };
   }

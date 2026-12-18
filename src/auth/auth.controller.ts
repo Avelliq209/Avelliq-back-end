@@ -23,8 +23,7 @@ import {
   VerifyEmailCodeDto,
 } from './dto/email.dto';
 import { LoginDto } from './dto/login.dto';
-import { RegisterClientDto } from './dto/register-client.dto';
-import { RegisterProfessionalDto } from './dto/register-professional.dto';
+import { RegisterAccountDto } from './dto/register-account.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import type { UserResponseDto } from './dto/user-response.dto';
 import { EmailVerificationService } from './email-verification.service';
@@ -69,7 +68,7 @@ export class AuthController {
   @Public()
   @Throttle(STRICT_LIMIT)
   @Post('register/client')
-  registerClient(@Body() dto: RegisterClientDto): Promise<UserResponseDto> {
+  registerClient(@Body() dto: RegisterAccountDto): Promise<UserResponseDto> {
     return this.authService.registerClient(dto);
   }
 
@@ -77,7 +76,7 @@ export class AuthController {
   @Throttle(STRICT_LIMIT)
   @Post('register/professional')
   registerProfessional(
-    @Body() dto: RegisterProfessionalDto,
+    @Body() dto: RegisterAccountDto,
   ): Promise<UserResponseDto> {
     return this.authService.registerProfessional(dto);
   }

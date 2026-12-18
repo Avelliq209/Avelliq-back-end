@@ -73,7 +73,7 @@ export function toProfessionalListing(
     id: profile.userId,
     firstName: profile.firstName,
     lastName: profile.lastName,
-    category: profile.serviceCategory,
+    category: profile.serviceCategory ?? '',
     careType: profile.careType ?? '',
     role: profile.roleTitle,
     hourlyRate: profile.hourlyRate ?? 0,

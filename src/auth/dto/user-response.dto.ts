@@ -3,6 +3,7 @@ import {
   type ProfessionalApplicationStatus,
   Role,
 } from '../../generated/prisma/enums';
+import { professionalName } from '../../professionals/professional-name';
 
 export class UserResponseDto {
   id: string;
@@ -11,7 +12,7 @@ export class UserResponseDto {
   displayName: string;
   emailVerified: boolean;
   applicationStatus: ProfessionalApplicationStatus | null;
-  /** True while a client still has to answer the questionnaire that opens their dashboard. */
+  /** True while a client or professional still has to answer the questionnaire that opens their dashboard. */
   needsQuestionnaire: boolean;
 }
 
@@ -22,6 +23,7 @@ export const USER_RESPONSE_SELECT = {
   emailVerifiedAt: true,
   clientProfile: { select: { fullName: true } },
   clientQuestionnaire: { select: { userId: true } },
+  professionalRegistration: { select: { userId: true } },
   professionalProfile: {
     select: { firstName: true, lastName: true, applicationStatus: true },
   },
@@ -31,13 +33,17 @@ export type UserForResponse = Prisma.UserGetPayload<{
   select: typeof USER_RESPONSE_SELECT;
 }>;
 
+function needsQuestionnaire(user: UserForResponse) {
+  if (user.role === Role.CLIENT) return !user.clientQuestionnaire;
+  if (user.role === Role.PROFESSIONAL) return !user.professionalRegistration;
+  return false;
+}
+
 export function toUserResponse(user: UserForResponse): UserResponseDto {
   const { clientProfile, professionalProfile } = user;
   const displayName =
     clientProfile?.fullName ??
-    (professionalProfile
-      ? `${professionalProfile.firstName} ${professionalProfile.lastName}`
-      : user.email);
+    (professionalProfile ? professionalName(professionalProfile) : user.email);
 
   return {
     id: user.id,
@@ -46,6 +52,6 @@ export function toUserResponse(user: UserForResponse): UserResponseDto {
     displayName,
     emailVerified: user.emailVerifiedAt !== null,
     applicationStatus: professionalProfile?.applicationStatus ?? null,
-    needsQuestionnaire: user.role === Role.CLIENT && !user.clientQuestionnaire,
+    needsQuestionnaire: needsQuestionnaire(user),
   };
 }

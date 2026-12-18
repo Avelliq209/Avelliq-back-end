@@ -5,6 +5,8 @@ import {
   ProfessionalApplicationStatus,
   Role,
 } from '../generated/prisma/enums';
+import { displayServiceArea } from '../professionals/dto/professional-profile.dto';
+import { professionalName } from '../professionals/professional-name';
 import { getProfileCompletion } from '../professionals/profile-completion';
 import type {
   AdminProfessionalsQueryDto,
@@ -119,10 +121,7 @@ export function buildUserWhere(
 
 export function displayName(row: UserRow): string {
   if (row.clientProfile) return row.clientProfile.fullName;
-  if (row.professionalProfile) {
-    const { firstName, lastName } = row.professionalProfile;
-    return `${firstName} ${lastName}`;
-  }
+  if (row.professionalProfile) return professionalName(row.professionalProfile);
   return row.email;
 }
 
@@ -140,12 +139,6 @@ export function toUserSummary(row: UserRow): AdminUserSummaryDto {
     joinedAt: row.createdAt.toISOString(),
   };
 }
-
-const formatServiceArea = (profile: {
-  serviceArea: string;
-  city: string;
-  state: string;
-}) => profile.serviceArea || `${profile.city}, ${profile.state}`;
 
 export interface UserDetailExtras {
   lastActiveAt: Date | null;
@@ -170,7 +163,7 @@ export function toUserDetail(
 ): AdminUserDetailDto {
   const profile = row.clientProfile ?? row.professionalProfile;
   const location = row.professionalProfile
-    ? formatServiceArea(row.professionalProfile)
+    ? displayServiceArea(row.professionalProfile)
     : (row.clientProfile?.city ?? '');
 
   const activity: AdminUserActivityDto[] = [
@@ -297,10 +290,10 @@ export function toProfessionalSummary(
 
   return {
     id: row.userId,
-    name: `${row.firstName} ${row.lastName}`,
+    name: professionalName(row),
     email: row.user.email,
-    service: row.serviceCategory as ServiceCategory,
-    serviceArea: formatServiceArea(row),
+    service: row.serviceCategory as ServiceCategory | null,
+    serviceArea: displayServiceArea(row),
     verification: VERIFICATION_BY_STATUS[row.applicationStatus],
     availability:
       isApproved && getProfileCompletion(row).isListed
@@ -333,7 +326,7 @@ function credentialsFor(row: ProfessionalRow): AdminCredentialDto[] {
       : {
           kind: 'background-check',
           status: waitingStatus,
-          at: row.backgroundCheckConsentAt.toISOString(),
+          at: (row.backgroundCheckConsentAt ?? createdAt).toISOString(),
         },
   ];
 

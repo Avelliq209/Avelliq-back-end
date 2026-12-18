@@ -72,6 +72,7 @@ export function getProfileCompletion(
  * Text fields are trimmed on save, so a non-empty value is a filled one.
  */
 export const LISTED_PROFILE_WHERE = {
+  serviceCategory: { not: null },
   careType: { not: null },
   roleTitle: { not: '' },
   hourlyRate: { not: null },

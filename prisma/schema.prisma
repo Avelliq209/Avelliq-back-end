@@ -32,11 +32,13 @@ model User {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  clientProfile       ClientProfile?
-  clientQuestionnaire ClientQuestionnaire?
-  professionalProfile ProfessionalProfile?
-  sessions            Session[]
-  passwordResetTokens PasswordResetToken[]
+  clientProfile            ClientProfile?
+  clientQuestionnaire      ClientQuestionnaire?
+  professionalRegistration ProfessionalRegistration?
+  professionalDetails      ProfessionalDetails?
+  professionalProfile      ProfessionalProfile?
+  sessions                 Session[]
+  passwordResetTokens      PasswordResetToken[]
 
   clientBookings       Booking[]                 @relation("ClientBookings")
   professionalBookings Booking[]                 @relation("ProfessionalBookings")
@@ -52,7 +54,7 @@ model User {
 }
 
 model ClientProfile {
-  userId      String @id @db.Uuid
+  userId      String  @id @db.Uuid
   fullName    String
   /// Contact details are no longer collected at sign-up; only older accounts have them.
   phoneNumber String?
@@ -83,21 +85,51 @@ model ClientQuestionnaire {
   @@map("client_questionnaires")
 }
 
+/// Answered once before the professional dashboard opens. Phone, location and screening consent are saved
+/// on ProfessionalProfile. Service values come from src/professional-onboarding/professional-onboarding-options.ts.
+model ProfessionalRegistration {
+  userId            String   @id @db.Uuid
+  legalName         String
+  services          String[]
+  hasQualifications Boolean
+  /// Also when the professional confirmed their answers and acknowledged the Privacy Policy.
+  completedAt       DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("professional_registrations")
+}
+
+/// The optional "complete your profile" answers, validated by ProfessionalDetailsDto. Kept as one document
+/// because the question set is still changing.
+model ProfessionalDetails {
+  userId    String   @id @db.Uuid
+  answers   Json     @default("{}")
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("professional_details")
+}
+
 model ProfessionalProfile {
+  /// Sign-up asks only for a name. Contact details, location, service and screening consent come from the
+  /// registration questionnaire; date of birth, home address, experience and availability exist only on older accounts.
   userId                   String                        @id @db.Uuid
   firstName                String
   lastName                 String
-  phoneNumber              String
-  dateOfBirth              DateTime                      @db.Date
-  city                     String
-  state                    String                        @db.Char(2)
-  homeAddress              String
-  zipCode                  String
-  serviceCategory          String
-  yearsOfExperience        String
-  availability             String
+  phoneNumber              String?
+  dateOfBirth              DateTime?                     @db.Date
+  city                     String?
+  state                    String?                       @db.Char(2)
+  homeAddress              String?
+  zipCode                  String?
+  serviceCategory          String?
+  yearsOfExperience        String?
+  availability             String?
   certifications           String                        @default("")
-  backgroundCheckConsentAt DateTime
+  backgroundCheckConsentAt DateTime?
   applicationStatus        ProfessionalApplicationStatus @default(PENDING_REVIEW)
 
   // Public listing, edited from the professional dashboard. Find Care lists a profile once the

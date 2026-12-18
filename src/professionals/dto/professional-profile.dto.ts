@@ -8,7 +8,8 @@ import {
 export class ProfessionalProfileDto {
   firstName: string;
   lastName: string;
-  serviceCategory: string;
+  /** Null until the registration questionnaire names a service that Find Care lists. */
+  serviceCategory: string | null;
   careType: string | null;
   roleTitle: string;
   hourlyRate: number | null;
@@ -54,11 +55,17 @@ export type ProfessionalProfileRecord = Prisma.ProfessionalProfileGetPayload<{
   select: typeof PROFESSIONAL_PROFILE_SELECT;
 }>;
 
+/** "City, ST", or whichever part is known. */
+export const formatCityState = (profile: {
+  city: string | null;
+  state: string | null;
+}) => [profile.city, profile.state].filter(Boolean).join(', ');
+
 export const displayServiceArea = (profile: {
   serviceArea: string;
-  city: string;
-  state: string;
-}) => profile.serviceArea || `${profile.city}, ${profile.state}`;
+  city: string | null;
+  state: string | null;
+}) => profile.serviceArea || formatCityState(profile);
 
 export function toProfessionalProfile(
   profile: ProfessionalProfileRecord,

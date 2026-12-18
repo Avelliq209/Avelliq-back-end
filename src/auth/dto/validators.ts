@@ -1,7 +1,11 @@
 import { applyDecorators } from '@nestjs/common';
 import { Transform } from 'class-transformer';
 import {
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsArray,
   IsEmail,
+  IsIn,
   IsString,
   Matches,
   MaxLength,
@@ -53,38 +57,20 @@ export const PhoneField = () =>
     Matches(PHONE_PATTERN, { message: 'Enter a valid phone number.' }),
   );
 
+/** A non-empty list of distinct values, each one of `options`. */
+export const ChoicesField = (options: readonly string[], message: string) =>
+  applyDecorators(
+    IsIn(options, { each: true, message }),
+    ArrayUnique(),
+    ArrayNotEmpty({ message }),
+    IsArray({ message }),
+  );
+
 export const ZipCodeField = () =>
   applyDecorators(
     Transform(trimString),
     Matches(ZIP_CODE_PATTERN, { message: 'Enter a valid zip code.' }),
   );
-
-export function IsBirthDateAtLeastAge(
-  minimumAge: number,
-  options?: ValidationOptions,
-) {
-  return (target: object, propertyName: string) =>
-    registerDecorator({
-      name: 'isBirthDateAtLeastAge',
-      target: target.constructor,
-      propertyName,
-      options: {
-        message: `You must be at least ${minimumAge} years old.`,
-        ...options,
-      },
-      validator: {
-        validate: (value: unknown) => {
-          if (typeof value !== 'string') return false;
-          const birthDate = new Date(`${value}T00:00:00Z`);
-          if (Number.isNaN(birthDate.getTime())) return false;
-
-          const cutoff = new Date();
-          cutoff.setUTCFullYear(cutoff.getUTCFullYear() - minimumAge);
-          return birthDate <= cutoff;
-        },
-      },
-    });
-}
 
 const citySetsByState = new Map<string, ReadonlySet<string>>();
 

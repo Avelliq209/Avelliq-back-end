@@ -2,7 +2,8 @@ import { Equals } from 'class-validator';
 
 import { EmailField, NewPasswordField, TextField } from './validators';
 
-export class RegisterClientDto {
+/** Clients and professionals sign up with the same details; the rest comes from their questionnaire. */
+export class RegisterAccountDto {
   @TextField(100, 2)
   fullName: string;
 

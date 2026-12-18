@@ -1,7 +1,6 @@
-import { applyDecorators } from '@nestjs/common';
-import { ArrayNotEmpty, ArrayUnique, IsArray, IsIn } from 'class-validator';
+import { IsIn } from 'class-validator';
 
-import { ZipCodeField } from '../../auth/dto/validators';
+import { ChoicesField, ZipCodeField } from '../../auth/dto/validators';
 import {
   INVOLVEMENT_LEVELS,
   LIFE_SEASONS,
@@ -11,14 +10,6 @@ import {
   SUPPORT_FREQUENCIES,
   SUPPORT_RECIPIENTS,
 } from '../questionnaire-options';
-
-const ChoicesField = (options: readonly string[], message: string) =>
-  applyDecorators(
-    IsIn(options, { each: true, message }),
-    ArrayUnique(),
-    ArrayNotEmpty({ message }),
-    IsArray({ message }),
-  );
 
 export class SubmitQuestionnaireDto {
   @ChoicesField(SUPPORT_RECIPIENTS, 'Select who you are looking to support.')

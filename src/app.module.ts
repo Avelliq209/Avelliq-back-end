@@ -25,6 +25,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ProfessionalsModule } from './professionals/professionals.module';
+import { ProfessionalOnboardingModule } from './professional-onboarding/professional-onboarding.module';
 import { QuestionnaireModule } from './questionnaire/questionnaire.module';
 
 @Module({
@@ -55,6 +56,7 @@ import { QuestionnaireModule } from './questionnaire/questionnaire.module';
     NotificationsModule,
     ProfessionalsModule,
     QuestionnaireModule,
+    ProfessionalOnboardingModule,
   ],
   controllers: [AppController],
   providers: [

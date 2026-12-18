@@ -7,21 +7,20 @@ import {
 import * as argon2 from 'argon2';
 import { randomBytes } from 'node:crypto';
 
+import type { Prisma } from '../generated/prisma/client';
 import { Role } from '../generated/prisma/enums';
 import { notificationTemplates } from '../notifications/notification-templates';
 import { isUniqueConstraintError } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
+import { splitFullName } from '../professionals/professional-name';
 import { EMAIL_TAKEN_MESSAGE } from './auth.constants';
 import type { LoginDto } from './dto/login.dto';
-import type { RegisterClientDto } from './dto/register-client.dto';
-import type { RegisterProfessionalDto } from './dto/register-professional.dto';
+import type { RegisterAccountDto } from './dto/register-account.dto';
 import {
   toUserResponse,
   USER_RESPONSE_SELECT,
-  type UserForResponse,
   type UserResponseDto,
 } from './dto/user-response.dto';
-import { EmailVerificationService } from './email-verification.service';
 import { type IssuedSession, SessionsService } from './sessions.service';
 
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password.';
@@ -49,70 +48,18 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly sessions: SessionsService,
-    private readonly emailVerification: EmailVerificationService,
   ) {}
 
-  async registerClient(dto: RegisterClientDto): Promise<UserResponseDto> {
-    const passwordHash = await argon2.hash(dto.password);
-
-    return this.createUniqueUser(() =>
-      this.prisma.user.create({
-        data: {
-          email: dto.email,
-          passwordHash,
-          role: Role.CLIENT,
-          termsAcceptedAt: new Date(),
-          notifications: { create: notificationTemplates.welcome(Role.CLIENT) },
-          clientProfile: {
-            create: { fullName: dto.fullName },
-          },
-        },
-        select: USER_RESPONSE_SELECT,
-      }),
-    );
+  registerClient(dto: RegisterAccountDto): Promise<UserResponseDto> {
+    return this.register(Role.CLIENT, dto, {
+      clientProfile: { create: { fullName: dto.fullName } },
+    });
   }
 
-  async registerProfessional(
-    dto: RegisterProfessionalDto,
-  ): Promise<UserResponseDto> {
-    const email = await this.emailVerification.verifiedEmailFromToken(
-      dto.emailVerificationToken,
-    );
-    const passwordHash = await argon2.hash(dto.password);
-    const now = new Date();
-
-    return this.createUniqueUser(() =>
-      this.prisma.user.create({
-        data: {
-          email,
-          passwordHash,
-          role: Role.PROFESSIONAL,
-          emailVerifiedAt: now,
-          termsAcceptedAt: now,
-          notifications: {
-            create: notificationTemplates.welcome(Role.PROFESSIONAL),
-          },
-          professionalProfile: {
-            create: {
-              firstName: dto.firstName,
-              lastName: dto.lastName,
-              phoneNumber: dto.phoneNumber,
-              dateOfBirth: new Date(`${dto.dateOfBirth}T00:00:00Z`),
-              city: dto.city,
-              state: dto.state,
-              homeAddress: dto.homeAddress,
-              zipCode: dto.zipCode,
-              serviceCategory: dto.serviceCategory,
-              yearsOfExperience: dto.yearsOfExperience,
-              availability: dto.availability,
-              certifications: dto.certifications,
-              backgroundCheckConsentAt: now,
-            },
-          },
-        },
-        select: USER_RESPONSE_SELECT,
-      }),
-    );
+  registerProfessional(dto: RegisterAccountDto): Promise<UserResponseDto> {
+    return this.register(Role.PROFESSIONAL, dto, {
+      professionalProfile: { create: splitFullName(dto.fullName) },
+    });
   }
 
   async login(
@@ -149,11 +96,28 @@ export class AuthService {
     return toUserResponse(user);
   }
 
-  private async createUniqueUser(
-    create: () => Promise<UserForResponse>,
+  private async register(
+    role: Role,
+    dto: RegisterAccountDto,
+    profile: Pick<
+      Prisma.UserCreateInput,
+      'clientProfile' | 'professionalProfile'
+    >,
   ): Promise<UserResponseDto> {
+    const passwordHash = await argon2.hash(dto.password);
     try {
-      return toUserResponse(await create());
+      const user = await this.prisma.user.create({
+        data: {
+          email: dto.email,
+          passwordHash,
+          role,
+          termsAcceptedAt: new Date(),
+          notifications: { create: notificationTemplates.welcome(role) },
+          ...profile,
+        },
+        select: USER_RESPONSE_SELECT,
+      });
+      return toUserResponse(user);
     } catch (error) {
       if (isUniqueConstraintError(error)) {
         throw new ConflictException(EMAIL_TAKEN_MESSAGE);

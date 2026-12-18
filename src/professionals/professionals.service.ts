@@ -164,11 +164,12 @@ export class ProfessionalsService {
  * category changes, a care type from the old category is cleared rather than left inconsistent.
  */
 export function resolveCareType(
-  category: string,
+  category: string | null,
   currentCareType: string | null,
   requested: string | null | undefined,
 ): string | null {
-  const careTypes = isServiceCategory(category) ? CARE_TYPES[category] : [];
+  const careTypes =
+    category && isServiceCategory(category) ? CARE_TYPES[category] : [];
 
   if (requested === undefined) {
     return currentCareType && careTypes.includes(currentCareType)
