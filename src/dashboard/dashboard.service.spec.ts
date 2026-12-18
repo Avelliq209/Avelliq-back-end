@@ -1,3 +1,4 @@
+import { OPEN_CARE_REQUEST_WHERE } from '../care-requests/care-request-options';
 import { UnauthorizedException } from '@nestjs/common';
 
 import type { PrismaService } from '../prisma/prisma.service';
@@ -152,7 +153,10 @@ describe('DashboardService', () => {
       expect(prisma.careRequestApplication.count).toHaveBeenCalledWith({
         where: {
           viewedAt: null,
-          careRequest: { clientId: USER_ID, status: 'OPEN' },
+          careRequest: {
+            clientId: USER_ID,
+            ...OPEN_CARE_REQUEST_WHERE(NOW),
+          },
         },
       });
     });

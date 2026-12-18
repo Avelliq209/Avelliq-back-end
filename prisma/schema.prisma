@@ -266,8 +266,14 @@ model CareRequest {
   clientId        String            @db.Uuid
   /// One of SERVICE_CATEGORIES (src/auth/professional-options.ts).
   serviceCategory String
+  /// Built from the category and location, e.g. "Childcare in Brooklyn, NY".
   title           String
   status          CareRequestStatus @default(OPEN)
+  /// Free text as the client typed it, e.g. "Brooklyn, NY". Shown to every professional in the category.
+  location        String
+  startDate       DateTime          @db.Date
+  /// Encrypted JSON of CareRequestDetails (src/care-requests/dto/create-care-request.dto.ts).
+  details         String
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 
@@ -275,6 +281,7 @@ model CareRequest {
   applications CareRequestApplication[]
 
   @@index([clientId, status])
+  @@index([serviceCategory, status, startDate])
   @@map("care_requests")
 }
 
@@ -284,12 +291,15 @@ model CareRequestApplication {
   professionalId String    @db.Uuid
   /// Null until the client opens the application; counts as a new applicant until then.
   viewedAt       DateTime?
+  /// The professional's note to the client; may be empty.
+  message        String    @default("")
   createdAt      DateTime  @default(now())
 
   careRequest  CareRequest @relation(fields: [careRequestId], references: [id], onDelete: Cascade)
   professional User        @relation(fields: [professionalId], references: [id], onDelete: Cascade)
 
   @@unique([careRequestId, professionalId])
+  @@index([professionalId])
   @@map("care_request_applications")
 }
 

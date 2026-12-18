@@ -1,3 +1,4 @@
+import { OPEN_CARE_REQUEST_WHERE } from '../care-requests/care-request-options';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 
 import { upcomingBookingsWhere } from '../bookings/booking-queries';
@@ -74,12 +75,12 @@ export class DashboardService {
         select: BOOKING_SUMMARY_SELECT,
       }),
       this.prisma.careRequest.count({
-        where: { clientId: userId, status: 'OPEN' },
+        where: { clientId: userId, ...OPEN_CARE_REQUEST_WHERE(now) },
       }),
       this.prisma.careRequestApplication.count({
         where: {
           viewedAt: null,
-          careRequest: { clientId: userId, status: 'OPEN' },
+          careRequest: { clientId: userId, ...OPEN_CARE_REQUEST_WHERE(now) },
         },
       }),
       this.prisma.savedProfessional.count({ where: { clientId: userId } }),

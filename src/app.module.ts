@@ -9,6 +9,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { BookingsModule } from './bookings/bookings.module';
+import { CareRequestsModule } from './care-requests/care-requests.module';
 import { ConversationsModule } from './conversations/conversations.module';
 import { CryptoModule } from './common/crypto/crypto.module';
 import { DashboardModule } from './dashboard/dashboard.module';
@@ -51,6 +52,7 @@ import { QuestionnaireModule } from './questionnaire/questionnaire.module';
     AuthModule,
     AdminModule,
     BookingsModule,
+    CareRequestsModule,
     ConversationsModule,
     DashboardModule,
     NotificationsModule,

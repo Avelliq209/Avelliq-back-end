@@ -1,3 +1,4 @@
+import { getCategoryLabelFor } from '../auth/professional-options';
 import type { NotificationCategory, Role } from '../generated/prisma/enums';
 
 export interface NotificationContent {
@@ -12,6 +13,7 @@ const LINKS = {
   clientBookings: '/dashboard/bookings',
   clientPayments: '/dashboard/payments',
   clientFindCare: '/dashboard/find-care',
+  clientCareRequests: '/dashboard/care-requests',
   clientSettings: '/dashboard/settings',
   professionalBookings: '/professional/bookings',
   professionalProfile: '/professional/profile',
@@ -98,6 +100,18 @@ export const notificationTemplates = {
       title: 'Your profile was saved',
       body: 'A client added you to their saved professionals.',
       href: LINKS.professionalProfile,
+    };
+  },
+
+  careRequestApplication(
+    professionalFirstName: string,
+    serviceCategory: string,
+  ): NotificationContent {
+    return {
+      category: 'BOOKING',
+      title: 'New applicant',
+      body: `${professionalFirstName} applied to your ${getCategoryLabelFor(serviceCategory).toLowerCase()} request.`,
+      href: LINKS.clientCareRequests,
     };
   },
 
