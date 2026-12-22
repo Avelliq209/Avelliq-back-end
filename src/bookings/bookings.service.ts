@@ -24,6 +24,7 @@ import {
   rescheduleNotifications,
 } from './booking-notifications';
 import {
+  BOOKING_NOT_FOUND_MESSAGE,
   type BookingSlot,
   OPEN_BOOKING_STATUSES,
   overlappingBookingsWhere,
@@ -63,7 +64,6 @@ const MAX_SCHEDULE_RANGE_DAYS = 62;
 const REFERENCE_ATTEMPTS = 3;
 /** How long an unfinished checkout keeps its slot from other clients. */
 const UNPAID_HOLD_MS = 30 * 60 * 1000;
-const BOOKING_NOT_FOUND_MESSAGE = 'Booking not found.';
 const PROFESSIONAL_NOT_FOUND_MESSAGE = 'Professional not found.';
 const PAYMENT_UNAVAILABLE_MESSAGE =
   "We couldn't reach the payment provider. You have not been charged.";

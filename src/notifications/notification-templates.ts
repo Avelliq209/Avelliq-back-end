@@ -6,6 +6,8 @@ export interface NotificationContent {
   title: string;
   body: string;
   href: string | null;
+  /** Security notices reach users who turned in-app notifications off. */
+  isEssential?: true;
 }
 
 /** Web app paths; they mirror ROUTES in avelliq-client. */
@@ -15,9 +17,12 @@ const LINKS = {
   clientFindCare: '/dashboard/find-care',
   clientCareRequests: '/dashboard/care-requests',
   clientSettings: '/dashboard/settings',
+  clientMessages: '/dashboard/messages',
   professionalBookings: '/professional/bookings',
   professionalProfile: '/professional/profile',
+  professionalReviews: '/professional/reviews',
   professionalSettings: '/professional/settings',
+  professionalMessages: '/professional/messages',
 } as const;
 
 const currencyFormat = new Intl.NumberFormat('en-US', {
@@ -56,6 +61,10 @@ export interface BookingParties {
   date: string;
 }
 
+/** The page where `role` reads their conversation with the contact. */
+export const conversationLink = (role: Role, contactId: string) =>
+  `${role === 'PROFESSIONAL' ? LINKS.professionalMessages : LINKS.clientMessages}/${contactId}`;
+
 export const notificationTemplates = {
   welcome(role: Role): NotificationContent {
     return role === 'PROFESSIONAL'
@@ -82,6 +91,7 @@ export const notificationTemplates = {
         role === 'PROFESSIONAL'
           ? LINKS.professionalSettings
           : LINKS.clientSettings,
+      isEssential: true,
     };
   },
 
@@ -100,6 +110,37 @@ export const notificationTemplates = {
       title: 'Your profile was saved',
       body: 'A client added you to their saved professionals.',
       href: LINKS.professionalProfile,
+    };
+  },
+
+  reviewReceived(rating: number): NotificationContent {
+    return {
+      category: 'BOOKING',
+      title: 'New review',
+      body: `A client rated your care ${rating} out of 5 stars.`,
+      href: LINKS.professionalReviews,
+    };
+  },
+
+  reviewReplied(professionalFirstName: string): NotificationContent {
+    return {
+      category: 'BOOKING',
+      title: 'Reply to your review',
+      body: `${professionalFirstName} replied to your review.`,
+      href: LINKS.clientBookings,
+    };
+  },
+
+  /** Leaves the message text out, so it stays in the conversation only. */
+  newMessage(
+    senderName: string,
+    href: string,
+  ): NotificationContent & { href: string } {
+    return {
+      category: 'MESSAGE',
+      title: 'New message',
+      body: `${senderName} sent you a message.`,
+      href,
     };
   },
 

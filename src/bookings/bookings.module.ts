@@ -16,5 +16,6 @@ import { ProfessionalBookingsService } from './professional-bookings.service';
     StripeWebhookController,
   ],
   providers: [BookingsService, ProfessionalBookingsService],
+  exports: [BookingsService],
 })
 export class BookingsModule {}

@@ -13,15 +13,13 @@ import {
   ValidateIf,
 } from 'class-validator';
 
+import { IfPresent } from '../../auth/dto/validators';
 import { SERVICE_CATEGORIES } from '../../auth/professional-options';
 import { trimString } from '../../common/validation/transforms';
 
 const MIN_HOURLY_RATE = 5;
 const MAX_HOURLY_RATE = 500;
 const MAX_EXPERIENCE_YEARS = 60;
-
-/** Skips validation only when the field is left out; unlike IsOptional, null is still rejected. */
-const IfPresent = () => ValidateIf((_, value) => value !== undefined);
 
 /** Optional, trimmed text that may be cleared with an empty string, but not set to null. */
 const OptionalText = (maxLength: number) => (target: object, key: string) => {

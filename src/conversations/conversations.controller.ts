@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -8,6 +9,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   Sse,
 } from '@nestjs/common';
@@ -70,6 +72,24 @@ export class ConversationsController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('contactId', new ParseUUIDPipe()) contactId: string,
   ): Promise<void> {
-    return this.conversations.markRead(user.id, contactId);
+    return this.conversations.markRead(user, contactId);
+  }
+
+  @Put(':contactId/archive')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  archive(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('contactId', new ParseUUIDPipe()) contactId: string,
+  ): Promise<void> {
+    return this.conversations.setArchived(user.id, contactId, true);
+  }
+
+  @Delete(':contactId/archive')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  unarchive(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('contactId', new ParseUUIDPipe()) contactId: string,
+  ): Promise<void> {
+    return this.conversations.setArchived(user.id, contactId, false);
   }
 }

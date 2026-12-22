@@ -8,6 +8,7 @@ import { CARE_TYPES, isServiceCategory } from '../auth/professional-options';
 import { notificationTemplates } from '../notifications/notification-templates';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { findRatings } from '../reviews/ratings';
 import {
   displayServiceArea,
   PROFESSIONAL_PROFILE_SELECT,
@@ -100,8 +101,15 @@ export class ProfessionalsService {
       select: listingSelect(clientId),
     });
 
+    const ratingOf = await findRatings(
+      this.prisma,
+      profiles.map(({ userId }) => userId),
+    );
+
     return {
-      items: profiles.map(toProfessionalListing),
+      items: profiles.map((profile) =>
+        toProfessionalListing(profile, ratingOf(profile.userId)),
+      ),
       total,
       page,
       pageSize,
@@ -118,7 +126,8 @@ export class ProfessionalsService {
       select: listingSelect(clientId),
     });
     if (!profile) throw new NotFoundException(LISTING_NOT_FOUND_MESSAGE);
-    return toProfessionalListing(profile);
+    const ratingOf = await findRatings(this.prisma, [professionalId]);
+    return toProfessionalListing(profile, ratingOf(professionalId));
   }
 
   /** Distinct areas of listed professionals in a category, for the location picker. */

@@ -1,7 +1,16 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 
 import { SCHEDULED_BOOKING_STATUSES } from '../bookings/booking-queries';
 import type { AuthenticatedUser } from '../common/auth/authenticated-user';
+import {
+  conversationLink,
+  notificationTemplates,
+} from '../notifications/notification-templates';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConversationEventsService } from './conversation-events.service';
 import { conversationIdFor } from './conversation-id';
@@ -27,6 +36,7 @@ export class ConversationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: ConversationEventsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Started conversations, latest first, then booked contacts nobody has written to yet. */
@@ -38,6 +48,7 @@ export class ConversationsService {
         take: MAX_CONVERSATIONS,
         select: {
           conversationId: true,
+          archivedAt: true,
           conversation: {
             select: {
               participants: {
@@ -62,16 +73,22 @@ export class ConversationsService {
 
     const bookedIds = new Set(bookedContacts.map(({ id }) => id));
 
-    const started = participations.flatMap(({ conversationId, conversation }) =>
-      conversation.participants.map(
-        ({ user: contact, lastReadAt }): ConversationDto => ({
-          contact: toContact(contact),
-          lastMessage: conversation.messages.map(toMessage).at(0) ?? null,
-          unreadCount: unreadCounts.get(conversationId) ?? 0,
-          contactLastReadAt: lastReadAt?.toISOString() ?? null,
-          canMessage: bookedIds.has(contact.id),
-        }),
-      ),
+    const started = participations.flatMap(
+      ({ conversationId, archivedAt, conversation }) => {
+        const lastMessage = conversation.messages.at(0);
+        return conversation.participants.map(
+          ({ user: contact, lastReadAt }): ConversationDto => ({
+            contact: toContact(contact),
+            lastMessage: lastMessage ? toMessage(lastMessage) : null,
+            unreadCount: unreadCounts.get(conversationId) ?? 0,
+            contactLastReadAt: lastReadAt?.toISOString() ?? null,
+            canMessage: bookedIds.has(contact.id),
+            isArchived:
+              archivedAt !== null &&
+              (!lastMessage || lastMessage.createdAt <= archivedAt),
+          }),
+        );
+      },
     );
 
     const startedIds = new Set(started.map(({ contact }) => contact.id));
@@ -83,6 +100,7 @@ export class ConversationsService {
         unreadCount: 0,
         contactLastReadAt: null,
         canMessage: true,
+        isArchived: false,
       }));
 
     return [...started, ...notStarted];
@@ -114,11 +132,15 @@ export class ConversationsService {
     { id, body }: SendMessageDto,
   ): Promise<MessageDto> {
     const conversationId = conversationIdFor(user.id, contactId);
-    const [bookingCount, conversationCount] = await Promise.all([
+    const [bookingCount, conversationCount, sender] = await Promise.all([
       this.prisma.booking.count({
         where: { ...this.bookedWith(user), ...this.contactIs(user, contactId) },
       }),
       this.prisma.conversation.count({ where: { id: conversationId } }),
+      this.prisma.user.findUniqueOrThrow({
+        where: { id: user.id },
+        select: CONTACT_SELECT,
+      }),
     ]);
     if (bookingCount === 0) throw new ForbiddenException(NO_BOOKING_MESSAGE);
     if (conversationCount === 0) {
@@ -126,8 +148,8 @@ export class ConversationsService {
     }
 
     const sentAt = new Date();
-    const [record] = await this.prisma.$transaction([
-      this.prisma.message.create({
+    const record = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.message.create({
         data: {
           id,
           conversationId,
@@ -136,14 +158,28 @@ export class ConversationsService {
           createdAt: sentAt,
         },
         select: MESSAGE_SELECT,
-      }),
+      });
       // The inbox is ordered by this.
-      this.prisma.conversation.update({
+      await tx.conversation.update({
         where: { id: conversationId },
         data: { updatedAt: sentAt },
         select: { id: true },
-      }),
-    ]);
+      });
+      await this.notifications.replaceByLink(
+        {
+          userId: contactId,
+          ...notificationTemplates.newMessage(
+            toContact(sender).fullName,
+            conversationLink(
+              user.role === 'CLIENT' ? 'PROFESSIONAL' : 'CLIENT',
+              user.id,
+            ),
+          ),
+        },
+        tx,
+      );
+      return created;
+    });
 
     const message = toMessage(record);
     this.events.publish(contactId, {
@@ -156,13 +192,20 @@ export class ConversationsService {
     return message;
   }
 
-  async markRead(userId: string, contactId: string): Promise<void> {
+  async markRead(
+    { id: userId, role }: AuthenticatedUser,
+    contactId: string,
+  ): Promise<void> {
     const lastReadAt = new Date();
     const { count } = await this.prisma.conversationParticipant.updateMany({
       where: { userId, conversationId: conversationIdFor(userId, contactId) },
       data: { lastReadAt },
     });
     if (count === 0) return;
+    await this.notifications.markReadByLink(
+      userId,
+      conversationLink(role, contactId),
+    );
 
     const read = {
       type: 'read' as const,
@@ -171,6 +214,19 @@ export class ConversationsService {
     };
     this.events.publish(contactId, { ...read, contactId: userId });
     this.events.publish(userId, { ...read, contactId });
+  }
+
+  /** Only the caller's inbox changes; the contact is not told. */
+  async setArchived(
+    userId: string,
+    contactId: string,
+    isArchived: boolean,
+  ): Promise<void> {
+    const { count } = await this.prisma.conversationParticipant.updateMany({
+      where: { userId, conversationId: conversationIdFor(userId, contactId) },
+      data: { archivedAt: isArchived ? new Date() : null },
+    });
+    if (count === 0) throw new NotFoundException('Conversation not found.');
   }
 
   /** Both people may write first at once, so rows the other request already added are skipped. */

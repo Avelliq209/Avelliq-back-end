@@ -1,6 +1,8 @@
 import type { Prisma } from '../generated/prisma/client';
 import type { BookingStatus } from '../generated/prisma/enums';
 
+export const BOOKING_NOT_FOUND_MESSAGE = 'Booking not found.';
+
 /** Checkout creates a booking before the card is charged; it stays out of sight until paid. */
 export const VISIBLE_BOOKING_STATUSES: BookingStatus[] = [
   'PENDING',

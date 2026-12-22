@@ -37,6 +37,8 @@ export class ConversationDto {
   contactLastReadAt: string | null;
   /** False once no booking links the two people any more; the history stays readable. */
   canMessage: boolean;
+  /** Archived by the caller, with nothing written since. */
+  isArchived: boolean;
 }
 
 export const MESSAGE_SELECT = {

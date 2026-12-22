@@ -1,4 +1,5 @@
 import type { Prisma } from '../../generated/prisma/client';
+import type { ProfessionalRating } from '../../reviews/ratings';
 import { displayServiceArea } from './professional-profile.dto';
 
 export class ProfessionalListingDto {
@@ -22,6 +23,9 @@ export class ProfessionalListingDto {
   dislikes: string;
   pitch: string;
   isSaved: boolean;
+  /** Average stars to one decimal; null until the first review. */
+  rating: number | null;
+  reviewCount: number;
 }
 
 export class ProfessionalSearchResultDto {
@@ -68,6 +72,7 @@ export type ProfessionalListingRecord = Prisma.ProfessionalProfileGetPayload<{
 /** Only listed profiles reach this mapper, so the required listing fields are filled. */
 export function toProfessionalListing(
   profile: ProfessionalListingRecord,
+  rating: ProfessionalRating,
 ): ProfessionalListingDto {
   return {
     id: profile.userId,
@@ -89,5 +94,6 @@ export function toProfessionalListing(
     dislikes: profile.dislikes,
     pitch: profile.pitch,
     isSaved: profile.user.savedByClients.length > 0,
+    ...rating,
   };
 }

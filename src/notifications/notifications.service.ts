@@ -10,6 +10,12 @@ import {
   type NotificationListDto,
   toNotification,
 } from './dto/notification.dto';
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  NOTIFICATION_PREFERENCES_SELECT,
+  type NotificationPreferencesDto,
+  type UpdateNotificationPreferencesDto,
+} from './dto/notification-preferences.dto';
 import type { NotificationContent } from './notification-templates';
 
 export const NOTIFICATION_LIST_LIMIT = 50;
@@ -22,13 +28,67 @@ export interface NotificationDelivery extends NotificationContent {
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Pass the transaction client when the notification must commit or roll back with the action. */
+  /**
+   * Skips users who turned in-app notifications off, unless the notice is essential.
+   * Pass the transaction client when the notification must commit or roll back with the action.
+   */
   async notify(
     deliveries: NotificationDelivery[],
     db: Prisma.TransactionClient = this.prisma,
   ): Promise<void> {
     if (deliveries.length === 0) return;
-    await db.notification.createMany({ data: deliveries });
+    const optedOut = await db.notificationPreference.findMany({
+      where: {
+        userId: { in: deliveries.map(({ userId }) => userId) },
+        inApp: false,
+      },
+      select: { userId: true },
+    });
+    const optedOutIds = new Set(optedOut.map(({ userId }) => userId));
+    const data = deliveries.flatMap(({ isEssential, ...notification }) =>
+      isEssential || !optedOutIds.has(notification.userId)
+        ? [notification]
+        : [],
+    );
+    if (data.length === 0) return;
+    await db.notification.createMany({ data });
+  }
+
+  async getPreferences(userId: string): Promise<NotificationPreferencesDto> {
+    const preferences = await this.prisma.notificationPreference.findUnique({
+      where: { userId },
+      select: NOTIFICATION_PREFERENCES_SELECT,
+    });
+    return preferences ?? DEFAULT_NOTIFICATION_PREFERENCES;
+  }
+
+  updatePreferences(
+    userId: string,
+    changes: UpdateNotificationPreferencesDto,
+  ): Promise<NotificationPreferencesDto> {
+    return this.prisma.notificationPreference.upsert({
+      where: { userId },
+      create: { userId, ...changes },
+      update: changes,
+      select: NOTIFICATION_PREFERENCES_SELECT,
+    });
+  }
+
+  /** Replaces the previous notification with the same link, so a busy conversation shows once. */
+  async replaceByLink(
+    delivery: NotificationDelivery & { href: string },
+    db: Prisma.TransactionClient,
+  ): Promise<void> {
+    const { userId, category, href } = delivery;
+    await db.notification.deleteMany({ where: { userId, category, href } });
+    await this.notify([delivery], db);
+  }
+
+  async markReadByLink(userId: string, href: string): Promise<void> {
+    await this.prisma.notification.updateMany({
+      where: { userId, href, readAt: null },
+      data: { readAt: new Date() },
+    });
   }
 
   async list(userId: string): Promise<NotificationListDto> {

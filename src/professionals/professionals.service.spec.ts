@@ -169,6 +169,7 @@ describe('ProfessionalsService Find Care', () => {
     withTransactions({
       professionalProfile: { count, findMany, findFirst },
       savedProfessional: { createMany, deleteMany },
+      review: { groupBy: () => Promise.resolve([]) },
     }),
     { notify } as unknown as NotificationsService,
   );

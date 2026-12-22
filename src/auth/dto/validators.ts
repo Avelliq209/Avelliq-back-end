@@ -11,6 +11,7 @@ import {
   MaxLength,
   MinLength,
   registerDecorator,
+  ValidateIf,
   type ValidationArguments,
   type ValidationOptions,
 } from 'class-validator';
@@ -22,7 +23,10 @@ const PASSWORD_MIN_LENGTH = 8;
 // argon2 accepts long inputs, but an upper bound stops oversized payloads from burning CPU.
 const PASSWORD_MAX_LENGTH = 128;
 const ZIP_CODE_PATTERN = /^\d{5}(-\d{4})?$/;
-const PHONE_PATTERN = /^\+?[\d\s().-]{7,20}$/;
+export const PHONE_PATTERN = /^\+?[\d\s().-]{7,20}$/;
+
+/** Skips validation only when the field is left out; unlike IsOptional, null is still rejected. */
+export const IfPresent = () => ValidateIf((_, value) => value !== undefined);
 
 export const EmailField = () =>
   applyDecorators(

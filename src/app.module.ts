@@ -10,6 +10,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { CareRequestsModule } from './care-requests/care-requests.module';
+import { ClientProfileModule } from './client-profile/client-profile.module';
 import { ConversationsModule } from './conversations/conversations.module';
 import { CryptoModule } from './common/crypto/crypto.module';
 import { DashboardModule } from './dashboard/dashboard.module';
@@ -28,6 +29,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { ProfessionalsModule } from './professionals/professionals.module';
 import { ProfessionalOnboardingModule } from './professional-onboarding/professional-onboarding.module';
 import { QuestionnaireModule } from './questionnaire/questionnaire.module';
+import { ReviewsModule } from './reviews/reviews.module';
 
 @Module({
   imports: [
@@ -53,12 +55,14 @@ import { QuestionnaireModule } from './questionnaire/questionnaire.module';
     AdminModule,
     BookingsModule,
     CareRequestsModule,
+    ClientProfileModule,
     ConversationsModule,
     DashboardModule,
     NotificationsModule,
     ProfessionalsModule,
     QuestionnaireModule,
     ProfessionalOnboardingModule,
+    ReviewsModule,
   ],
   controllers: [AppController],
   providers: [

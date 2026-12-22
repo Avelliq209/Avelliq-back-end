@@ -1,4 +1,9 @@
 import type { Prisma } from '../../generated/prisma/client';
+import {
+  REVIEW_SELECT,
+  type ReviewDto,
+  toReview,
+} from '../../reviews/dto/review.dto';
 import { getFreeChangeDeadline } from '../booking-rules';
 import {
   BOOKING_SUMMARY_SELECT,
@@ -39,6 +44,8 @@ export class BookingDetailDto implements BookingSummaryDto {
   refundableUntil: string | null;
   /** Last ISO time the booking can move to another date or time. */
   reschedulableUntil: string;
+  /** The client's review of this booking; null until they leave one. */
+  review: ReviewDto | null;
 }
 
 export const BOOKING_DETAIL_SELECT = {
@@ -52,6 +59,7 @@ export const BOOKING_DETAIL_SELECT = {
   paymentMethodLabel: true,
   paidAt: true,
   refundedAt: true,
+  review: { select: REVIEW_SELECT },
 } satisfies Prisma.BookingSelect;
 
 export type BookingForDetail = Prisma.BookingGetPayload<{
@@ -86,6 +94,7 @@ export function toBookingDetail(
     refundedAt: booking.refundedAt?.toISOString() ?? null,
     refundableUntil: booking.paidAt ? freeChangeDeadline : null,
     reschedulableUntil: freeChangeDeadline,
+    review: booking.review && toReview(booking.review),
   };
 }
 

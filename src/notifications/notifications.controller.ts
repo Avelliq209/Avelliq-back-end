@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
@@ -15,6 +16,10 @@ import type {
   NotificationDto,
   NotificationListDto,
 } from './dto/notification.dto';
+import {
+  type NotificationPreferencesDto,
+  UpdateNotificationPreferencesDto,
+} from './dto/notification-preferences.dto';
 import { NotificationsService } from './notifications.service';
 
 @Controller('notifications')
@@ -24,6 +29,21 @@ export class NotificationsController {
   @Get()
   list(@CurrentUser() user: AuthenticatedUser): Promise<NotificationListDto> {
     return this.notifications.list(user.id);
+  }
+
+  @Get('preferences')
+  getPreferences(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<NotificationPreferencesDto> {
+    return this.notifications.getPreferences(user.id);
+  }
+
+  @Patch('preferences')
+  updatePreferences(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateNotificationPreferencesDto,
+  ): Promise<NotificationPreferencesDto> {
+    return this.notifications.updatePreferences(user.id, dto);
   }
 
   @Post('read-all')

@@ -40,15 +40,17 @@ model User {
   sessions                 Session[]
   passwordResetTokens      PasswordResetToken[]
 
-  clientBookings       Booking[]                 @relation("ClientBookings")
-  professionalBookings Booking[]                 @relation("ProfessionalBookings")
-  careRequests         CareRequest[]
-  careApplications     CareRequestApplication[]
-  savedProfessionals   SavedProfessional[]       @relation("SavedBy")
-  savedByClients       SavedProfessional[]       @relation("SavedProfessional")
-  conversations        ConversationParticipant[]
-  sentMessages         Message[]
-  notifications        Notification[]
+  clientBookings         Booking[]                 @relation("ClientBookings")
+  professionalBookings   Booking[]                 @relation("ProfessionalBookings")
+  careRequests           CareRequest[]
+  careApplications       CareRequestApplication[]
+  savedProfessionals     SavedProfessional[]       @relation("SavedBy")
+  savedByClients         SavedProfessional[]       @relation("SavedProfessional")
+  conversations          ConversationParticipant[]
+  sentMessages           Message[]
+  notifications          Notification[]
+  receivedReviews        Review[]
+  notificationPreference NotificationPreference?
 
   @@map("users")
 }
@@ -56,7 +58,7 @@ model User {
 model ClientProfile {
   userId      String  @id @db.Uuid
   fullName    String
-  /// Contact details are no longer collected at sign-up; only older accounts have them.
+  /// Contact details are not collected at sign-up; clients add them in Settings.
   phoneNumber String?
   city        String?
   homeAddress String?
@@ -247,12 +249,35 @@ model Booking {
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
 
-  client       User @relation("ClientBookings", fields: [clientId], references: [id], onDelete: Cascade)
-  professional User @relation("ProfessionalBookings", fields: [professionalId], references: [id], onDelete: Cascade)
+  client       User    @relation("ClientBookings", fields: [clientId], references: [id], onDelete: Cascade)
+  professional User    @relation("ProfessionalBookings", fields: [professionalId], references: [id], onDelete: Cascade)
+  review       Review?
 
   @@index([clientId, startsAt])
   @@index([professionalId, startsAt])
   @@map("bookings")
+}
+
+/// A client's rating of a finished booking, shown on the professional's public profile.
+model Review {
+  id             String    @id @default(uuid()) @db.Uuid
+  bookingId      String    @unique @db.Uuid
+  /// Copied from the booking so ratings can be averaged without a join.
+  professionalId String    @db.Uuid
+  /// Whole stars, 1 to 5 (enforced by a CHECK constraint in the migration).
+  rating         Int
+  /// May be empty: only the rating is required.
+  comment        String    @default("")
+  /// The professional's public reply.
+  reply          String?
+  repliedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  booking      Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  professional User    @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@index([professionalId, createdAt])
+  @@map("reviews")
 }
 
 enum CareRequestStatus {
@@ -331,6 +356,8 @@ model ConversationParticipant {
   userId         String    @db.Uuid
   /// Messages from others sent after this are unread; null means nothing has been read yet.
   lastReadAt     DateTime?
+  /// The conversation is archived for this person until a newer message arrives.
+  archivedAt     DateTime?
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -377,4 +404,17 @@ model Notification {
   @@index([userId, readAt])
   @@index([userId, createdAt])
   @@map("notifications")
+}
+
+/// Channels a user wants updates on; no row means the defaults. Only in-app notifications are sent today.
+model NotificationPreference {
+  userId String  @id @db.Uuid
+  email  Boolean @default(true)
+  push   Boolean @default(true)
+  sms    Boolean @default(false)
+  inApp  Boolean @default(true)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
 }
