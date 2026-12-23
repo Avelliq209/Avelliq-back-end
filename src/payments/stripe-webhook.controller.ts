@@ -13,6 +13,7 @@ import type Stripe from 'stripe';
 
 import { BookingsService } from '../bookings/bookings.service';
 import { Public } from '../common/decorators/public.decorator';
+import { MembershipsService } from '../memberships/memberships.service';
 import { StripeService } from './stripe.service';
 
 @Controller('payments/stripe')
@@ -20,6 +21,7 @@ export class StripeWebhookController {
   constructor(
     private readonly stripe: StripeService,
     private readonly bookings: BookingsService,
+    private readonly memberships: MembershipsService,
   ) {}
 
   @Public()
@@ -41,6 +43,7 @@ export class StripeWebhookController {
     }
 
     await this.bookings.handleStripeEvent(event);
+    await this.memberships.handleStripeEvent(event);
     return { received: true };
   }
 }

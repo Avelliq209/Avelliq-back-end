@@ -1,3 +1,4 @@
+import { insensitive, searchWords } from '../common/search/search-words';
 import type { Prisma } from '../generated/prisma/client';
 import {
   EXPERIENCE_BANDS,
@@ -15,15 +16,13 @@ const SEARCHABLE_FIELDS = [
   'careType',
 ] as const;
 
+/** One alternative per searchable field; combine them with OR. */
+export const matchesProfile = (word: string): ProfileWhere[] =>
+  SEARCHABLE_FIELDS.map((field) => ({ [field]: insensitive(word) }));
+
 /** Every word must appear in the name, role or care type. */
-function matchesQuery(q: string | undefined): ProfileWhere[] {
-  const words = q?.trim().split(/\s+/).filter(Boolean) ?? [];
-  return words.map((word) => ({
-    OR: SEARCHABLE_FIELDS.map((field) => ({
-      [field]: { contains: word, mode: 'insensitive' as const },
-    })),
-  }));
-}
+const matchesQuery = (q: string | undefined): ProfileWhere[] =>
+  searchWords(q).map((word) => ({ OR: matchesProfile(word) }));
 
 /** Mirrors displayServiceArea: an empty service area is shown as "city, state". */
 function matchesArea(area: string | undefined): ProfileWhere[] {
@@ -83,6 +82,7 @@ const SORT_ORDERS: Record<
   Prisma.ProfessionalProfileOrderByWithRelationInput[]
 > = {
   recommended: [
+    { isFeatured: 'desc' },
     { backgroundCheckedAt: { sort: 'desc', nulls: 'last' } },
     { experienceYears: 'desc' },
   ],

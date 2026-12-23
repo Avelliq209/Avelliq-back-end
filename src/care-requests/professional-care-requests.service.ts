@@ -7,6 +7,7 @@ import {
 import { FieldEncryptionService } from '../common/crypto/field-encryption.service';
 import type { Prisma } from '../generated/prisma/client';
 import { notificationTemplates } from '../notifications/notification-templates';
+import { FREE_APPLICATIONS_PER_MONTH } from '../memberships/membership-plans';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LISTED_PROFILE_WHERE } from '../professionals/profile-completion';
@@ -64,7 +65,9 @@ export class ProfessionalCareRequestsService {
   ): Promise<ProfessionalCareRequestPageDto> {
     const profile = await this.findProfile(professionalId);
     const empty = { items: [], total: 0, page, pageCount: 1 };
-    if (!profile?.serviceCategory) return { ...empty, canApply: false };
+    if (!profile?.serviceCategory) {
+      return { ...empty, canApply: false, applicationsLeft: null };
+    }
 
     const where: Prisma.CareRequestWhereInput =
       view === 'open'
@@ -75,7 +78,7 @@ export class ProfessionalCareRequestsService {
           }
         : { applications: { some: { professionalId } } };
 
-    const [total, records] = await Promise.all([
+    const [total, records, applicationsLeft] = await Promise.all([
       this.prisma.careRequest.count({ where }),
       this.prisma.careRequest.findMany({
         where,
@@ -87,6 +90,7 @@ export class ProfessionalCareRequestsService {
         take: CARE_REQUEST_PAGE_SIZE,
         select: professionalRequestSelect(professionalId),
       }),
+      this.countApplicationsLeft(professionalId, now),
     ]);
 
     return {
@@ -95,6 +99,8 @@ export class ProfessionalCareRequestsService {
       page,
       pageCount: pageCountFor(total, CARE_REQUEST_PAGE_SIZE),
       canApply: profile.isListed,
+      // Below zero after a paid membership ends mid-month.
+      applicationsLeft: applicationsLeft && Math.max(0, applicationsLeft),
     };
   }
 
@@ -127,6 +133,8 @@ export class ProfessionalCareRequestsService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      // Locks per professional until the transaction ends, so simultaneous applications are all counted.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${professionalId}, 1))`;
       // ON CONFLICT DO NOTHING, so a repeated or simultaneous apply updates the note instead of failing.
       const { count } = await tx.careRequestApplication.createMany({
         data: [{ careRequestId: id, professionalId, message }],
@@ -140,6 +148,13 @@ export class ProfessionalCareRequestsService {
           data: { message },
         });
         return;
+      }
+
+      const left = await this.countApplicationsLeft(professionalId, now, tx);
+      if (left !== null && left < 0) {
+        throw new ConflictException(
+          `You have used your ${FREE_APPLICATIONS_PER_MONTH} free applications this month. Upgrade your membership to keep applying.`,
+        );
       }
 
       await this.notifications.notify(
@@ -163,6 +178,27 @@ export class ProfessionalCareRequestsService {
       where: { careRequestId: id, professionalId },
     });
     if (count === 0) throw new NotFoundException(NOT_FOUND_MESSAGE);
+  }
+
+  /** Null when the professional's plan has no limit. Withdrawn applications do not count. */
+  private async countApplicationsLeft(
+    professionalId: string,
+    now: Date,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<number | null> {
+    const membership = await db.membership.findUnique({
+      where: { userId: professionalId },
+      select: { plan: true },
+    });
+    if (membership && membership.plan !== 'FREE') return null;
+
+    const monthStart = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth()),
+    );
+    const used = await db.careRequestApplication.count({
+      where: { professionalId, createdAt: { gte: monthStart } },
+    });
+    return FREE_APPLICATIONS_PER_MONTH - used;
   }
 
   private async get(

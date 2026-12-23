@@ -26,8 +26,8 @@ export interface BookingSlot {
   endsAt: Date;
 }
 
-/** Back-to-back bookings do not overlap. */
-export const overlappingBookingsWhere = ({
+/** Matches bookings and blocked time alike. Back-to-back slots do not overlap. */
+export const overlappingSlotWhere = ({
   professionalId,
   startsAt,
   endsAt,
@@ -36,7 +36,7 @@ export const overlappingBookingsWhere = ({
     professionalId,
     startsAt: { lt: endsAt },
     endsAt: { gt: startsAt },
-  }) satisfies Prisma.BookingWhereInput;
+  }) satisfies Prisma.BookingWhereInput & Prisma.BlockedTimeWhereInput;
 
 /** Pending and confirmed bookings that have not ended yet. Mirrors isUpcoming in the client. */
 export const upcomingBookingsWhere = (clientId: string, now: Date) => ({

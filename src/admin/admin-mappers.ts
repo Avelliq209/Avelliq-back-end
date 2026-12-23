@@ -1,4 +1,5 @@
 import type { ServiceCategory } from '../auth/professional-options';
+import { insensitive, searchWords } from '../common/search/search-words';
 import type { Prisma } from '../generated/prisma/client';
 import {
   type BookingStatus,
@@ -45,15 +46,6 @@ export const UPCOMING_BOOKING_STATUSES: BookingStatus[] = [
   'PENDING',
   'CONFIRMED',
 ];
-
-const insensitive = (value: string) => ({
-  contains: value,
-  mode: 'insensitive' as const,
-});
-
-/** Each word must match somewhere, so "jane doe" finds a Jane whose last name is Doe. */
-const searchWords = (query: string | undefined) =>
-  (query ?? '').split(/\s+/).filter(Boolean);
 
 export const USER_ROW_SELECT = {
   id: true,

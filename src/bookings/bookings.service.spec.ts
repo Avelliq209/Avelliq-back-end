@@ -91,6 +91,7 @@ describe('BookingsService', () => {
       count: jest.fn(),
       findUniqueOrThrow: jest.fn(),
     },
+    blockedTime: { findFirst: jest.fn() },
     $transaction: jest.fn(),
     $executeRaw: jest.fn(),
   };

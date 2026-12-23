@@ -60,6 +60,8 @@ export interface CareRequestPageDto<Item> {
 export interface ProfessionalCareRequestPageDto extends CareRequestPageDto<ProfessionalCareRequestDto> {
   /** False until the professional's listing is complete; they can browse but not apply. */
   canApply: boolean;
+  /** Applications left this month on the Free plan; null when unlimited. */
+  applicationsLeft: number | null;
 }
 
 export const CARE_REQUEST_BASE_SELECT = {

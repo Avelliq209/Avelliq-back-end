@@ -27,7 +27,7 @@ import {
   BOOKING_NOT_FOUND_MESSAGE,
   type BookingSlot,
   OPEN_BOOKING_STATUSES,
-  overlappingBookingsWhere,
+  overlappingSlotWhere,
   SCHEDULED_BOOKING_STATUSES,
   VISIBLE_BOOKING_STATUSES,
 } from './booking-queries';
@@ -69,6 +69,8 @@ const PAYMENT_UNAVAILABLE_MESSAGE =
   "We couldn't reach the payment provider. You have not been charged.";
 const SLOT_TAKEN_MESSAGE =
   'This professional is already booked at that time. Choose another time.';
+const TIME_BLOCKED_MESSAGE =
+  'This professional is not available at that time. Choose another time.';
 const REFUND_FAILED_MESSAGE =
   "We couldn't refund your payment, so your booking was not cancelled.";
 
@@ -504,7 +506,7 @@ export class BookingsService {
   ) {
     const holds = await this.prisma.booking.findMany({
       where: {
-        ...overlappingBookingsWhere(slot),
+        ...overlappingSlotWhere(slot),
         status: 'AWAITING_PAYMENT',
         OR: [
           { clientId, paymentIntentId: { not: null } },
@@ -546,13 +548,19 @@ export class BookingsService {
 
     const taken = await tx.booking.findFirst({
       where: {
-        ...overlappingBookingsWhere(slot),
+        ...overlappingSlotWhere(slot),
         status: { not: 'CANCELLED' },
         ...(movingBookingId && { id: { not: movingBookingId } }),
       },
       select: { id: true },
     });
     if (taken) throw new ConflictException(SLOT_TAKEN_MESSAGE);
+
+    const blocked = await tx.blockedTime.findFirst({
+      where: overlappingSlotWhere(slot),
+      select: { id: true },
+    });
+    if (blocked) throw new ConflictException(TIME_BLOCKED_MESSAGE);
   }
 
   private async reserveSlot(

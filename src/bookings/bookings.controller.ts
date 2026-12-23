@@ -2,16 +2,19 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 
 import type { AuthenticatedUser } from '../common/auth/authenticated-user';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
+import { BookingReceiptsService } from './booking-receipts.service';
 import { BookingsService } from './bookings.service';
 import type {
   BookingDetailDto,
@@ -26,7 +29,10 @@ import { ScheduleQueryDto } from './dto/schedule-query.dto';
 @Roles('CLIENT')
 @Controller('bookings')
 export class BookingsController {
-  constructor(private readonly bookings: BookingsService) {}
+  constructor(
+    private readonly bookings: BookingsService,
+    private readonly receipts: BookingReceiptsService,
+  ) {}
 
   @Get()
   listBookings(
@@ -57,6 +63,19 @@ export class BookingsController {
     @Param('reference') reference: string,
   ): Promise<BookingDetailDto> {
     return this.bookings.getBooking(user.id, reference);
+  }
+
+  @Get(':reference/receipt')
+  @Header('Cache-Control', 'private, no-store')
+  async getReceipt(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('reference') reference: string,
+  ): Promise<StreamableFile> {
+    const pdf = await this.receipts.getReceiptPdf(user.id, reference);
+    return new StreamableFile(pdf, {
+      type: 'application/pdf',
+      disposition: 'attachment; filename="avelliq-receipt.pdf"',
+    });
   }
 
   @Post(':reference/payment/sync')

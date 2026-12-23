@@ -32,6 +32,8 @@ export class ProfessionalBookingDto {
   hourlyRate: number;
   /** US dollars the professional earns for the care; the client's service fee is left out. */
   amount: number;
+  /** Paid with a cancelled status means a late cancellation, which the professional still earns. */
+  payment: 'unpaid' | 'paid' | 'refunded';
   client: ProfessionalBookingClientDto;
   care: ProfessionalBookingCareDto;
 }
@@ -47,6 +49,8 @@ export const PROFESSIONAL_BOOKING_SELECT = {
   careDetails: true,
   hourlyRate: true,
   careAmountCents: true,
+  paidAt: true,
+  refundedAt: true,
   client: {
     select: {
       id: true,
@@ -58,6 +62,17 @@ export const PROFESSIONAL_BOOKING_SELECT = {
 export type BookingForProfessional = Prisma.BookingGetPayload<{
   select: typeof PROFESSIONAL_BOOKING_SELECT;
 }>;
+
+function paymentState({
+  paidAt,
+  refundedAt,
+}: Pick<
+  BookingForProfessional,
+  'paidAt' | 'refundedAt'
+>): ProfessionalBookingDto['payment'] {
+  if (refundedAt) return 'refunded';
+  return paidAt ? 'paid' : 'unpaid';
+}
 
 export function toProfessionalBooking(
   booking: BookingForProfessional,
@@ -76,6 +91,7 @@ export function toProfessionalBooking(
     hours: (booking.endsAt.getTime() - booking.startsAt.getTime()) / HOUR_MS,
     hourlyRate: booking.hourlyRate,
     amount: booking.careAmountCents / CENTS_PER_DOLLAR,
+    payment: paymentState(booking),
     client: {
       id: client.id,
       fullName: client.clientProfile?.fullName ?? CLIENT_NAME_FALLBACK,

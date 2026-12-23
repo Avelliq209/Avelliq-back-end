@@ -50,7 +50,9 @@ model User {
   sentMessages           Message[]
   notifications          Notification[]
   receivedReviews        Review[]
+  blockedTimes           BlockedTime[]
   notificationPreference NotificationPreference?
+  membership             Membership?
 
   @@map("users")
 }
@@ -154,6 +156,8 @@ model ProfessionalProfile {
   pitch               String    @default("")
   /// Set once a background check clears; there is no check provider yet.
   backgroundCheckedAt DateTime?
+  /// Copied from the membership: Premium professionals come first in Find Care's recommended order.
+  isFeatured          Boolean   @default(false)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -256,6 +260,23 @@ model Booking {
   @@index([clientId, startsAt])
   @@index([professionalId, startsAt])
   @@map("bookings")
+}
+
+/// Time a professional has marked as unavailable; new bookings cannot overlap it.
+model BlockedTime {
+  id             String   @id @default(uuid()) @db.Uuid
+  professionalId String   @db.Uuid
+  startsAt       DateTime
+  /// Always after startsAt (enforced by a CHECK constraint in the migration).
+  endsAt         DateTime
+  /// Covers the professional's whole local day, so it is labelled "All day".
+  isFullDay      Boolean
+  createdAt      DateTime @default(now())
+
+  professional User @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@index([professionalId, startsAt])
+  @@map("blocked_times")
 }
 
 /// A client's rating of a finished booking, shown on the professional's public profile.
@@ -417,4 +438,24 @@ model NotificationPreference {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("notification_preferences")
+}
+
+enum MembershipPlan {
+  FREE
+  STANDARD
+  PREMIUM
+}
+
+/// Created when a professional first goes to pay; without one they are on the Free plan.
+model Membership {
+  userId           String         @id @db.Uuid
+  stripeCustomerId String         @unique
+  /// Copied from the Stripe subscription, which is the source of truth.
+  plan             MembershipPlan @default(FREE)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("memberships")
 }

@@ -16,6 +16,8 @@ export class ProfessionalListingDto {
   availableDays: number[];
   isVerified: boolean;
   isBackgroundChecked: boolean;
+  /** Pays for Premium, which ranks first in the recommended order. */
+  isFeatured: boolean;
   headline: string;
   tagline: string;
   about: string;
@@ -58,6 +60,7 @@ export const listingSelect = (clientId: string) =>
     pitch: true,
     applicationStatus: true,
     backgroundCheckedAt: true,
+    isFeatured: true,
     user: {
       select: {
         savedByClients: { where: { clientId }, select: { clientId: true } },
@@ -87,6 +90,7 @@ export function toProfessionalListing(
     availableDays: [...profile.availableDays].sort((a, b) => a - b),
     isVerified: profile.applicationStatus === 'APPROVED',
     isBackgroundChecked: profile.backgroundCheckedAt !== null,
+    isFeatured: profile.isFeatured,
     headline: profile.headline,
     tagline: profile.tagline,
     about: profile.about,
