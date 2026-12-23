@@ -12,8 +12,8 @@ import {
   type UserRow,
 } from './admin-mappers';
 import {
-  AdminProfessionalsQueryDto,
-  AdminUsersQueryDto,
+  AdminProfessionalsSearchDto,
+  AdminUsersSearchDto,
 } from './dto/admin-query.dto';
 
 jest.mock('../prisma/prisma.service', () => ({ PrismaService: class {} }));
@@ -75,10 +75,10 @@ const professionalRow = (
   ...overrides,
 });
 
-const usersQuery = (values: Partial<AdminUsersQueryDto>) =>
-  Object.assign(new AdminUsersQueryDto(), values);
-const professionalsQuery = (values: Partial<AdminProfessionalsQueryDto>) =>
-  Object.assign(new AdminProfessionalsQueryDto(), values);
+const usersQuery = (values: Partial<AdminUsersSearchDto>) =>
+  Object.assign(new AdminUsersSearchDto(), values);
+const professionalsQuery = (values: Partial<AdminProfessionalsSearchDto>) =>
+  Object.assign(new AdminProfessionalsSearchDto(), values);
 
 describe('admin routes', () => {
   it('are all limited to admins', () => {
@@ -96,7 +96,7 @@ describe('buildUserWhere', () => {
   });
 
   it('requires every search word to match a name or email', () => {
-    const where = buildUserWhere(usersQuery({ q: 'sarah  mitchell' }), now);
+    const where = buildUserWhere(usersQuery({ query: 'sarah  mitchell' }), now);
     expect(where.AND).toHaveLength(3);
   });
 

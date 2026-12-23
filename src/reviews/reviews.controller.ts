@@ -27,6 +27,7 @@ import {
   CreateReviewDto,
   ReceivedReviewsQueryDto,
   ReplyToReviewDto,
+  ReportReviewDto,
   ReviewPageQueryDto,
 } from './dto/review-input.dto';
 import { ReviewsService } from './reviews.service';
@@ -97,5 +98,15 @@ export class ProfessionalReviewsController {
     @Param('id', idPipe) id: string,
   ): Promise<void> {
     return this.reviews.deleteReply(user.id, id);
+  }
+
+  @Post(':id/report')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  report(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', idPipe) id: string,
+    @Body() { reason }: ReportReviewDto,
+  ): Promise<void> {
+    return this.reviews.report(user.id, id, reason);
   }
 }

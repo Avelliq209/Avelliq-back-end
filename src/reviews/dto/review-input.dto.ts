@@ -21,6 +21,11 @@ export class ReplyToReviewDto {
   reply: string;
 }
 
+export class ReportReviewDto {
+  @TextField(500)
+  reason: string;
+}
+
 export class ReviewPageQueryDto {
   @IsOptional()
   @Type(() => Number)

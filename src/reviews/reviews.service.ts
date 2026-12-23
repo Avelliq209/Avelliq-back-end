@@ -32,9 +32,12 @@ import {
   MIN_RATING,
   type ReceivedReviewsQueryDto,
 } from './dto/review-input.dto';
+import {
+  REVIEW_NOT_FOUND_MESSAGE,
+  VISIBLE_REVIEW_WHERE,
+} from './review-queries';
 
 const PAGE_SIZE = 10;
-const REVIEW_NOT_FOUND_MESSAGE = 'Review not found.';
 
 /** Confirmed bookings count as completed once they end; nothing updates their status. */
 const REVIEWABLE_STATUSES: BookingStatus[] = ['CONFIRMED', 'COMPLETED'];
@@ -99,6 +102,7 @@ export class ReviewsService {
     page = 1,
   ): Promise<ReviewPageDto<PublicReviewDto>> {
     const where: Prisma.ReviewWhereInput = {
+      ...VISIBLE_REVIEW_WHERE,
       professionalId,
       professional: { professionalProfile: { is: LISTED_PROFILE_WHERE } },
     };
@@ -117,7 +121,11 @@ export class ReviewsService {
     professionalId: string,
     { page = 1, rating }: ReceivedReviewsQueryDto,
   ): Promise<ReviewPageDto<ReceivedReviewDto>> {
-    const where: Prisma.ReviewWhereInput = { professionalId, rating };
+    const where: Prisma.ReviewWhereInput = {
+      ...VISIBLE_REVIEW_WHERE,
+      professionalId,
+      rating,
+    };
     const paging = await this.paginate(where, page);
     const reviews = await this.prisma.review.findMany({
       where,
@@ -132,7 +140,7 @@ export class ReviewsService {
   async countRatings(professionalId: string): Promise<RatingCountsDto> {
     const groups = await this.prisma.review.groupBy({
       by: ['rating'],
-      where: { professionalId },
+      where: { ...VISIBLE_REVIEW_WHERE, professionalId },
       _count: { _all: true },
     });
     const counts: Record<number, number> = {};
@@ -150,7 +158,7 @@ export class ReviewsService {
     reply: string,
   ): Promise<ReceivedReviewDto> {
     const review = await this.prisma.review.findFirst({
-      where: { id: reviewId, professionalId },
+      where: { ...VISIBLE_REVIEW_WHERE, id: reviewId, professionalId },
       select: { reply: true, booking: { select: { clientId: true } } },
     });
     if (!review) throw new NotFoundException(REVIEW_NOT_FOUND_MESSAGE);
@@ -191,6 +199,27 @@ export class ReviewsService {
       data: { reply: null, repliedAt: null },
     });
     if (count === 0) throw new NotFoundException(REVIEW_NOT_FOUND_MESSAGE);
+  }
+
+  /** Asks an admin to check a review. It stays public meanwhile, and can be reported once. */
+  async report(
+    professionalId: string,
+    reviewId: string,
+    reportReason: string,
+  ): Promise<void> {
+    const review = await this.prisma.review.findFirst({
+      where: { ...VISIBLE_REVIEW_WHERE, id: reviewId, professionalId },
+      select: { id: true },
+    });
+    if (!review) throw new NotFoundException(REVIEW_NOT_FOUND_MESSAGE);
+
+    const { count } = await this.prisma.review.updateMany({
+      where: { id: reviewId, status: 'PUBLISHED', reportedAt: null },
+      data: { status: 'FLAGGED', reportReason, reportedAt: new Date() },
+    });
+    if (count === 0) {
+      throw new ConflictException('You have already reported this review.');
+    }
   }
 
   /** Clamps the page to the last one, as Find Care does. */

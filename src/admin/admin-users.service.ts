@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 
 import type { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
+import { bookingStatusWhere } from './admin-booking-mappers';
 import {
   ACTIVE_BOOKING_STATUSES,
   buildUserWhere,
@@ -12,7 +13,7 @@ import {
   USER_ROW_SELECT,
   type UserDetailExtras,
 } from './admin-mappers';
-import type { AdminUsersQueryDto } from './dto/admin-query.dto';
+import type { AdminUsersSearchDto } from './dto/admin-query.dto';
 import type {
   AdminPageDto,
   AdminUserDetailDto,
@@ -24,17 +25,17 @@ import type {
 export class AdminUsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(
-    query: AdminUsersQueryDto,
+  async search(
+    search: AdminUsersSearchDto,
   ): Promise<AdminPageDto<AdminUserSummaryDto>> {
-    const where = buildUserWhere(query, new Date());
+    const where = buildUserWhere(search, new Date());
     const [rows, total] = await Promise.all([
       this.prisma.user.findMany({
         where,
         select: USER_ROW_SELECT,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
+        skip: (search.page - 1) * search.pageSize,
+        take: search.pageSize,
       }),
       this.prisma.user.count({ where }),
     ]);
@@ -42,8 +43,8 @@ export class AdminUsersService {
     return {
       items: rows.map(toUserSummary),
       total,
-      page: query.page,
-      pageSize: query.pageSize,
+      page: search.page,
+      pageSize: search.pageSize,
     };
   }
 
@@ -106,7 +107,9 @@ export class AdminUsersService {
         select: { createdAt: true },
       }),
       this.prisma.booking.count({ where: upcoming }),
-      this.prisma.booking.count({ where: { ...party, status: 'COMPLETED' } }),
+      this.prisma.booking.count({
+        where: { ...party, ...bookingStatusWhere('completed', now) },
+      }),
       this.prisma.booking.aggregate({
         where: {
           ...party,

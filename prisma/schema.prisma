@@ -279,25 +279,41 @@ model BlockedTime {
   @@map("blocked_times")
 }
 
+/// Declared in the order admins work through them: FLAGGED sorts first.
+enum ReviewStatus {
+  /// Reported by the professional and still public until an admin decides.
+  FLAGGED
+  PUBLISHED
+  /// Hidden by an admin: not shown and not counted in ratings.
+  HIDDEN
+}
+
 /// A client's rating of a finished booking, shown on the professional's public profile.
 model Review {
-  id             String    @id @default(uuid()) @db.Uuid
-  bookingId      String    @unique @db.Uuid
+  id             String       @id @default(uuid()) @db.Uuid
+  bookingId      String       @unique @db.Uuid
   /// Copied from the booking so ratings can be averaged without a join.
-  professionalId String    @db.Uuid
+  professionalId String       @db.Uuid
   /// Whole stars, 1 to 5 (enforced by a CHECK constraint in the migration).
   rating         Int
   /// May be empty: only the rating is required.
-  comment        String    @default("")
+  comment        String       @default("")
   /// The professional's public reply.
   reply          String?
   repliedAt      DateTime?
-  createdAt      DateTime  @default(now())
+  status         ReviewStatus @default(PUBLISHED)
+  /// Why the professional reported it. Kept after an admin decides, so each review is reported once.
+  reportReason   String?
+  reportedAt     DateTime?
+  /// When an admin last kept, hid or restored it.
+  moderatedAt    DateTime?
+  createdAt      DateTime     @default(now())
 
   booking      Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   professional User    @relation(fields: [professionalId], references: [id], onDelete: Cascade)
 
   @@index([professionalId, createdAt])
+  @@index([status, createdAt])
   @@map("reviews")
 }
 

@@ -7,7 +7,7 @@ import {
   toProfessionalDetail,
   toProfessionalSummary,
 } from './admin-mappers';
-import type { AdminProfessionalsQueryDto } from './dto/admin-query.dto';
+import type { AdminProfessionalsSearchDto } from './dto/admin-query.dto';
 import type {
   AdminPageDto,
   AdminProfessionalDetailDto,
@@ -19,17 +19,17 @@ import type {
 export class AdminProfessionalsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(
-    query: AdminProfessionalsQueryDto,
+  async search(
+    search: AdminProfessionalsSearchDto,
   ): Promise<AdminPageDto<AdminProfessionalSummaryDto>> {
-    const where = buildProfessionalWhere(query);
+    const where = buildProfessionalWhere(search);
     const [rows, total] = await Promise.all([
       this.prisma.professionalProfile.findMany({
         where,
         select: PROFESSIONAL_ROW_SELECT,
         orderBy: [{ user: { createdAt: 'desc' } }, { userId: 'asc' }],
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
+        skip: (search.page - 1) * search.pageSize,
+        take: search.pageSize,
       }),
       this.prisma.professionalProfile.count({ where }),
     ]);
@@ -37,8 +37,8 @@ export class AdminProfessionalsService {
     return {
       items: rows.map(toProfessionalSummary),
       total,
-      page: query.page,
-      pageSize: query.pageSize,
+      page: search.page,
+      pageSize: search.pageSize,
     };
   }
 

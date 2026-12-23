@@ -1,5 +1,11 @@
+import type { ReviewDto } from '../../reviews/dto/review.dto';
 import type { ServiceCategory } from '../../auth/professional-options';
-import type { AdminUserStatus } from './admin-query.dto';
+import type {
+  AdminBookingStatus,
+  AdminPaymentStatus,
+  AdminReviewStatus,
+  AdminUserStatus,
+} from './admin-query.dto';
 
 export interface AdminPageDto<T> {
   items: T[];
@@ -92,4 +98,89 @@ export interface AdminProfessionalMetricsDto {
   verified: number;
   pendingReview: number;
   actionRequired: number;
+}
+
+export interface AdminBookingPartiesDto {
+  /** The booking reference; the database id is never exposed. */
+  id: string;
+  service: ServiceCategory;
+  client: string;
+  professional: string;
+}
+
+export interface AdminBookingSummaryDto extends AdminBookingPartiesDto {
+  totalCents: number;
+  status: AdminBookingStatus;
+  bookedAt: string;
+}
+
+export interface AdminBookingDetailDto extends AdminBookingSummaryDto {
+  serviceDetail: string;
+  location: string;
+  startsAt: string;
+  endsAt: string;
+  hours: number;
+  /** Whole US dollars. */
+  hourlyRate: number;
+  careAmountCents: number;
+  serviceFeeCents: number;
+  /** e.g. "Visa ending in 4242"; empty when no card was charged. */
+  paymentMethod: string;
+  paidAt: string | null;
+  refundedAt: string | null;
+}
+
+export interface AdminBookingEventDto {
+  bookingId: string;
+  kind: 'booked' | 'cancelled';
+  at: string;
+}
+
+export interface AdminBookingMetricsDto {
+  upcoming: number;
+  inProgress: number;
+  completed: number;
+  cancelled: number;
+  latestEvent: AdminBookingEventDto | null;
+}
+
+/** Each booking has one payment, so the booking reference identifies it. */
+export interface AdminPaymentDto extends AdminBookingPartiesDto {
+  amountCents: number;
+  status: AdminPaymentStatus;
+  /** e.g. "Visa ending in 4242"; empty until a card is known. */
+  method: string;
+  /** Finds the payment in the Stripe dashboard. */
+  stripePaymentId: string | null;
+  createdAt: string;
+  paidAt: string | null;
+  refundedAt: string | null;
+  failedAt: string | null;
+}
+
+export interface AdminPaymentMetricsDto {
+  /** Paid and not refunded, including late cancellations that kept the payment. */
+  collectedCents: number;
+  pendingCents: number;
+  refundedCents: number;
+  failedCount: number;
+}
+
+export interface AdminReviewDto
+  extends ReviewDto, Omit<AdminBookingPartiesDto, 'id'> {
+  /** The booking reference. */
+  bookingId: string;
+  status: AdminReviewStatus;
+  /** Why the professional reported it; kept after an admin decides. */
+  report: { reason: string; at: string } | null;
+  /** When an admin last kept, hid or restored it. */
+  moderatedAt: string | null;
+}
+
+export interface AdminReviewMetricsDto {
+  /** Leaves out hidden reviews; null until there is one to average. */
+  averageRating: number | null;
+  total: number;
+  flagged: number;
+  hidden: number;
 }

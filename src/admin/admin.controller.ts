@@ -1,14 +1,38 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+} from '@nestjs/common';
 
 import { Roles } from '../common/decorators/roles.decorator';
+import { AdminBookingsService } from './admin-bookings.service';
+import { AdminPaymentsService } from './admin-payments.service';
 import { AdminProfessionalsService } from './admin-professionals.service';
+import { AdminReviewsService } from './admin-reviews.service';
 import { AdminUsersService } from './admin-users.service';
 import {
-  AdminProfessionalsQueryDto,
-  AdminUsersQueryDto,
+  AdminBookingsSearchDto,
+  AdminPaymentsSearchDto,
+  AdminProfessionalsSearchDto,
+  AdminReviewsSearchDto,
+  AdminUsersSearchDto,
+  ModerateReviewDto,
 } from './dto/admin-query.dto';
 import type {
+  AdminBookingDetailDto,
+  AdminBookingMetricsDto,
+  AdminBookingSummaryDto,
   AdminPageDto,
+  AdminPaymentDto,
+  AdminPaymentMetricsDto,
+  AdminReviewDto,
+  AdminReviewMetricsDto,
   AdminProfessionalDetailDto,
   AdminProfessionalMetricsDto,
   AdminProfessionalSummaryDto,
@@ -25,13 +49,17 @@ export class AdminController {
   constructor(
     private readonly users: AdminUsersService,
     private readonly professionals: AdminProfessionalsService,
+    private readonly bookings: AdminBookingsService,
+    private readonly payments: AdminPaymentsService,
+    private readonly reviews: AdminReviewsService,
   ) {}
 
-  @Get('users')
-  listUsers(
-    @Query() query: AdminUsersQueryDto,
+  @Post('users/search')
+  @HttpCode(HttpStatus.OK)
+  searchUsers(
+    @Body() search: AdminUsersSearchDto,
   ): Promise<AdminPageDto<AdminUserSummaryDto>> {
-    return this.users.list(query);
+    return this.users.search(search);
   }
 
   @Get('users/metrics')
@@ -44,11 +72,12 @@ export class AdminController {
     return this.users.detail(id);
   }
 
-  @Get('professionals')
-  listProfessionals(
-    @Query() query: AdminProfessionalsQueryDto,
+  @Post('professionals/search')
+  @HttpCode(HttpStatus.OK)
+  searchProfessionals(
+    @Body() search: AdminProfessionalsSearchDto,
   ): Promise<AdminPageDto<AdminProfessionalSummaryDto>> {
-    return this.professionals.list(query);
+    return this.professionals.search(search);
   }
 
   @Get('professionals/metrics')
@@ -61,5 +90,60 @@ export class AdminController {
     @Param('id', idPipe) id: string,
   ): Promise<AdminProfessionalDetailDto> {
     return this.professionals.detail(id);
+  }
+
+  @Post('bookings/search')
+  @HttpCode(HttpStatus.OK)
+  searchBookings(
+    @Body() search: AdminBookingsSearchDto,
+  ): Promise<AdminPageDto<AdminBookingSummaryDto>> {
+    return this.bookings.search(search);
+  }
+
+  @Get('bookings/metrics')
+  bookingMetrics(): Promise<AdminBookingMetricsDto> {
+    return this.bookings.metrics();
+  }
+
+  @Get('bookings/:reference')
+  bookingDetail(
+    @Param('reference') reference: string,
+  ): Promise<AdminBookingDetailDto> {
+    return this.bookings.detail(reference);
+  }
+
+  @Post('payments/search')
+  @HttpCode(HttpStatus.OK)
+  searchPayments(
+    @Body() search: AdminPaymentsSearchDto,
+  ): Promise<AdminPageDto<AdminPaymentDto>> {
+    return this.payments.search(search);
+  }
+
+  @Get('payments/metrics')
+  paymentMetrics(): Promise<AdminPaymentMetricsDto> {
+    return this.payments.metrics();
+  }
+
+  @Post('reviews/search')
+  @HttpCode(HttpStatus.OK)
+  searchReviews(
+    @Body() search: AdminReviewsSearchDto,
+  ): Promise<AdminPageDto<AdminReviewDto>> {
+    return this.reviews.search(search);
+  }
+
+  @Get('reviews/metrics')
+  reviewMetrics(): Promise<AdminReviewMetricsDto> {
+    return this.reviews.metrics();
+  }
+
+  @Put('reviews/:id/status')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  moderateReview(
+    @Param('id', idPipe) id: string,
+    @Body() decision: ModerateReviewDto,
+  ): Promise<void> {
+    return this.reviews.moderate(id, decision);
   }
 }

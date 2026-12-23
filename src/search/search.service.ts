@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
-import {
-  getCategoryLabelFor,
-  SERVICE_CATEGORIES,
-} from '../auth/professional-options';
 import { VISIBLE_BOOKING_STATUSES } from '../bookings/booking-queries';
+import {
+  matchesBooking,
+  matchesBookingClient,
+  matchesCategory,
+} from '../bookings/booking-search';
 import { insensitive, searchWords } from '../common/search/search-words';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -42,21 +43,6 @@ const BOOKING_RESULT_SELECT = {
 type BookingMatch = Prisma.BookingGetPayload<{
   select: typeof BOOKING_RESULT_SELECT;
 }>;
-
-/** Categories are stored as slugs, but people type the label they see. */
-const matchesCategory = (word: string) => ({
-  serviceCategory: {
-    in: SERVICE_CATEGORIES.filter((category) =>
-      getCategoryLabelFor(category).toLowerCase().includes(word.toLowerCase()),
-    ),
-  },
-});
-
-const matchesBooking = (word: string): Prisma.BookingWhereInput[] => [
-  { reference: insensitive(word) },
-  { serviceDetail: insensitive(word) },
-  matchesCategory(word),
-];
 
 @Injectable()
 export class SearchService {
@@ -109,12 +95,7 @@ export class SearchService {
         gte: new Date(now.getTime() - PROFESSIONAL_HISTORY_DAYS * DAY_MS),
       },
       AND: searchWords(query).map((word) => ({
-        OR: [
-          ...matchesBooking(word),
-          {
-            client: { clientProfile: { is: { fullName: insensitive(word) } } },
-          },
-        ],
+        OR: [...matchesBooking(word), matchesBookingClient(word)],
       })),
     });
 

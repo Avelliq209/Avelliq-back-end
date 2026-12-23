@@ -10,8 +10,8 @@ import { displayServiceArea } from '../professionals/dto/professional-profile.dt
 import { professionalName } from '../professionals/professional-name';
 import { getProfileCompletion } from '../professionals/profile-completion';
 import type {
-  AdminProfessionalsQueryDto,
-  AdminUsersQueryDto,
+  AdminProfessionalsSearchDto,
+  AdminUsersSearchDto,
   JoinedWithin,
 } from './dto/admin-query.dto';
 import type {
@@ -32,6 +32,9 @@ const JOINED_WITHIN_DAYS: Record<JoinedWithin, number> = {
   '30-days': 30,
   '90-days': 90,
 };
+
+export const joinedSince = (range: JoinedWithin, now: Date) =>
+  new Date(now.getTime() - JOINED_WITHIN_DAYS[range] * DAY_MS);
 
 /** The users the admin directory lists: people who use the marketplace, not staff. */
 export const DIRECTORY_ROLES = [Role.CLIENT, Role.PROFESSIONAL];
@@ -69,12 +72,12 @@ export const USER_ROW_SELECT = {
 export type UserRow = Prisma.UserGetPayload<{ select: typeof USER_ROW_SELECT }>;
 
 export function buildUserWhere(
-  query: AdminUsersQueryDto,
+  search: AdminUsersSearchDto,
   now: Date,
 ): Prisma.UserWhereInput {
   const conditions: Prisma.UserWhereInput[] = [
     { role: { in: DIRECTORY_ROLES } },
-    ...searchWords(query.q).map((word) => ({
+    ...searchWords(search.query).map((word) => ({
       OR: [
         { email: insensitive(word) },
         { clientProfile: { is: { fullName: insensitive(word) } } },
@@ -92,20 +95,17 @@ export function buildUserWhere(
     })),
   ];
 
-  if (query.status === 'active') {
+  if (search.status === 'active') {
     conditions.push({ emailVerifiedAt: { not: null } });
-  } else if (query.status === 'pending') {
+  } else if (search.status === 'pending') {
     conditions.push({ emailVerifiedAt: null });
-  } else if (query.status === 'suspended') {
+  } else if (search.status === 'suspended') {
     // Suspension does not exist yet, so no account can match.
     conditions.push({ id: { in: [] } });
   }
 
-  if (query.joined) {
-    const days = JOINED_WITHIN_DAYS[query.joined];
-    conditions.push({
-      createdAt: { gte: new Date(now.getTime() - days * DAY_MS) },
-    });
+  if (search.joined) {
+    conditions.push({ createdAt: { gte: joinedSince(search.joined, now) } });
   }
 
   return { AND: conditions };
@@ -241,10 +241,10 @@ export type ProfessionalRow = Prisma.ProfessionalProfileGetPayload<{
 }>;
 
 export function buildProfessionalWhere(
-  query: AdminProfessionalsQueryDto,
+  search: AdminProfessionalsSearchDto,
 ): Prisma.ProfessionalProfileWhereInput {
   const conditions: Prisma.ProfessionalProfileWhereInput[] = searchWords(
-    query.q,
+    search.query,
   ).map((word) => ({
     OR: [
       { firstName: insensitive(word) },
@@ -253,9 +253,9 @@ export function buildProfessionalWhere(
     ],
   }));
 
-  if (query.service) conditions.push({ serviceCategory: query.service });
+  if (search.service) conditions.push({ serviceCategory: search.service });
 
-  if (query.verification === 'needs-attention') {
+  if (search.verification === 'needs-attention') {
     conditions.push({
       applicationStatus: {
         in: [
@@ -264,10 +264,10 @@ export function buildProfessionalWhere(
         ],
       },
     });
-  } else if (query.verification) {
+  } else if (search.verification) {
     const status = (
       Object.keys(VERIFICATION_BY_STATUS) as ProfessionalApplicationStatus[]
-    ).find((key) => VERIFICATION_BY_STATUS[key] === query.verification);
+    ).find((key) => VERIFICATION_BY_STATUS[key] === search.verification);
     conditions.push({ applicationStatus: status });
   }
 

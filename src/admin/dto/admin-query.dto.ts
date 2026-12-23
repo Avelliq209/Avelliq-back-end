@@ -14,6 +14,7 @@ import {
   type ServiceCategory,
 } from '../../auth/professional-options';
 import { trimString } from '../../common/validation/transforms';
+import { MAX_RATING, MIN_RATING } from '../../reviews/dto/review-input.dto';
 
 export const ADMIN_DEFAULT_PAGE_SIZE = 8;
 export const ADMIN_MAX_PAGE_SIZE = 50;
@@ -24,6 +25,31 @@ export type AdminUserStatus = (typeof USER_STATUSES)[number];
 export const JOINED_WITHIN = ['7-days', '30-days', '90-days'] as const;
 export type JoinedWithin = (typeof JOINED_WITHIN)[number];
 
+export const ADMIN_BOOKING_STATUSES = [
+  'upcoming',
+  'in-progress',
+  'completed',
+  'cancelled',
+] as const;
+export type AdminBookingStatus = (typeof ADMIN_BOOKING_STATUSES)[number];
+
+export const ADMIN_PAYMENT_STATUSES = [
+  'paid',
+  'pending',
+  'refunded',
+  'failed',
+] as const;
+export type AdminPaymentStatus = (typeof ADMIN_PAYMENT_STATUSES)[number];
+
+export const ADMIN_REVIEW_STATUSES = [
+  'flagged',
+  'published',
+  'hidden',
+] as const;
+export type AdminReviewStatus = (typeof ADMIN_REVIEW_STATUSES)[number];
+
+const MODERATION_DECISIONS = ['published', 'hidden'] as const;
+
 export const VERIFICATION_FILTERS = [
   'verified',
   'pending-review',
@@ -32,12 +58,13 @@ export const VERIFICATION_FILTERS = [
 ] as const;
 export type VerificationFilter = (typeof VERIFICATION_FILTERS)[number];
 
-class AdminPageQueryDto {
+/** Sent as a POST body: admins search by name or email, which must stay out of URLs and request logs. */
+class AdminSearchDto {
   @IsOptional()
   @Transform(trimString)
   @IsString()
   @MaxLength(100)
-  q?: string;
+  query?: string;
 
   @IsOptional()
   @Type(() => Number)
@@ -53,7 +80,7 @@ class AdminPageQueryDto {
   pageSize = ADMIN_DEFAULT_PAGE_SIZE;
 }
 
-export class AdminUsersQueryDto extends AdminPageQueryDto {
+export class AdminUsersSearchDto extends AdminSearchDto {
   @IsOptional()
   @IsIn(USER_STATUSES)
   status?: AdminUserStatus;
@@ -63,7 +90,7 @@ export class AdminUsersQueryDto extends AdminPageQueryDto {
   joined?: JoinedWithin;
 }
 
-export class AdminProfessionalsQueryDto extends AdminPageQueryDto {
+export class AdminProfessionalsSearchDto extends AdminSearchDto {
   @IsOptional()
   @IsIn(SERVICE_CATEGORIES)
   service?: ServiceCategory;
@@ -71,4 +98,41 @@ export class AdminProfessionalsQueryDto extends AdminPageQueryDto {
   @IsOptional()
   @IsIn(VERIFICATION_FILTERS)
   verification?: VerificationFilter;
+}
+
+export class AdminBookingsSearchDto extends AdminSearchDto {
+  @IsOptional()
+  @IsIn(ADMIN_BOOKING_STATUSES)
+  status?: AdminBookingStatus;
+
+  @IsOptional()
+  @IsIn(JOINED_WITHIN)
+  booked?: JoinedWithin;
+}
+
+export class AdminPaymentsSearchDto extends AdminSearchDto {
+  @IsOptional()
+  @IsIn(ADMIN_PAYMENT_STATUSES)
+  status?: AdminPaymentStatus;
+
+  @IsOptional()
+  @IsIn(JOINED_WITHIN)
+  created?: JoinedWithin;
+}
+
+export class AdminReviewsSearchDto extends AdminSearchDto {
+  @IsOptional()
+  @IsInt()
+  @Min(MIN_RATING)
+  @Max(MAX_RATING)
+  rating?: number;
+
+  @IsOptional()
+  @IsIn(ADMIN_REVIEW_STATUSES)
+  status?: AdminReviewStatus;
+}
+
+export class ModerateReviewDto {
+  @IsIn(MODERATION_DECISIONS)
+  status: (typeof MODERATION_DECISIONS)[number];
 }

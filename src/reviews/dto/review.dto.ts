@@ -27,6 +27,8 @@ export class ReceivedReviewDto extends ReviewDto {
   bookingReference: string;
   serviceCategory: string;
   serviceDetail: string;
+  /** The professional's own report: open until an admin decides, then closed. */
+  report: 'open' | 'closed' | null;
 }
 
 export class ReviewPageDto<T extends ReviewDto> {
@@ -63,6 +65,8 @@ export const PUBLIC_REVIEW_SELECT = {
 
 export const RECEIVED_REVIEW_SELECT = {
   ...REVIEW_SELECT,
+  status: true,
+  reportedAt: true,
   booking: {
     select: {
       reference: true,
@@ -108,6 +112,14 @@ export const toPublicReview = (
   author: publicName(review.booking.client.clientProfile?.fullName),
 });
 
+function reportState({
+  status,
+  reportedAt,
+}: Pick<ReceivedReviewRecord, 'status' | 'reportedAt'>) {
+  if (!reportedAt) return null;
+  return status === 'FLAGGED' ? 'open' : 'closed';
+}
+
 export const toReceivedReview = ({
   booking,
   ...review
@@ -120,4 +132,5 @@ export const toReceivedReview = ({
   bookingReference: booking.reference,
   serviceCategory: booking.serviceCategory,
   serviceDetail: booking.serviceDetail,
+  report: reportState(review),
 });
