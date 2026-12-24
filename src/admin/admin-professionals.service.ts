@@ -1,5 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 
+import { notificationTemplates } from '../notifications/notification-templates';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   buildProfessionalWhere,
@@ -7,7 +9,10 @@ import {
   toProfessionalDetail,
   toProfessionalSummary,
 } from './admin-mappers';
-import type { AdminProfessionalsSearchDto } from './dto/admin-query.dto';
+import type {
+  AdminProfessionalsSearchDto,
+  ApplicationDecision,
+} from './dto/admin-query.dto';
 import type {
   AdminPageDto,
   AdminProfessionalDetailDto,
@@ -15,9 +20,25 @@ import type {
   AdminProfessionalSummaryDto,
 } from './dto/admin-response.dto';
 
+const NOT_FOUND_MESSAGE = 'Professional not found.';
+
+const DECISIONS = {
+  approved: {
+    status: 'APPROVED',
+    notification: notificationTemplates.applicationApproved(),
+  },
+  rejected: {
+    status: 'REJECTED',
+    notification: notificationTemplates.applicationRejected(),
+  },
+} as const;
+
 @Injectable()
 export class AdminProfessionalsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async search(
     search: AdminProfessionalsSearchDto,
@@ -69,8 +90,31 @@ export class AdminProfessionalsService {
       where: { userId: id },
       select: PROFESSIONAL_ROW_SELECT,
     });
-    if (!row) throw new NotFoundException('Professional not found.');
+    if (!row) throw new NotFoundException(NOT_FOUND_MESSAGE);
 
     return toProfessionalDetail(row);
+  }
+
+  /** Repeating a decision changes nothing, so the professional hears about each one once. */
+  async decideApplication(
+    id: string,
+    decision: ApplicationDecision,
+  ): Promise<void> {
+    const { status, notification } = DECISIONS[decision];
+
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.professionalProfile.updateMany({
+        where: { userId: id, applicationStatus: { not: status } },
+        data: { applicationStatus: status },
+      });
+      if (count === 0) {
+        const exists = await tx.professionalProfile.count({
+          where: { userId: id },
+        });
+        if (exists === 0) throw new NotFoundException(NOT_FOUND_MESSAGE);
+        return;
+      }
+      await this.notifications.notify([{ userId: id, ...notification }], tx);
+    });
   }
 }

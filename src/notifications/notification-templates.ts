@@ -23,6 +23,7 @@ const LINKS = {
   professionalReviews: '/professional/reviews',
   professionalSettings: '/professional/settings',
   professionalMessages: '/professional/messages',
+  professionalHelp: '/professional/help',
 } as const;
 
 const currencyFormat = new Intl.NumberFormat('en-US', {
@@ -92,6 +93,24 @@ export const notificationTemplates = {
           ? LINKS.professionalSettings
           : LINKS.clientSettings,
       isEssential: true,
+    };
+  },
+
+  applicationApproved(): NotificationContent {
+    return {
+      category: 'ACCOUNT',
+      title: 'Application approved',
+      body: 'You are now a verified professional. Clients can find and book you once your profile details are filled in.',
+      href: LINKS.professionalProfile,
+    };
+  },
+
+  applicationRejected(): NotificationContent {
+    return {
+      category: 'ACCOUNT',
+      title: 'Application not approved',
+      body: "We couldn't approve your application, so clients can't find your profile. Contact support to find out what to do next.",
+      href: LINKS.professionalHelp,
     };
   },
 

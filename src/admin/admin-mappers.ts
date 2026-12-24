@@ -201,7 +201,7 @@ export function toUserDetail(
 }
 
 /** A rejected application is shown as "action required": the professional has to fix and resubmit. */
-const VERIFICATION_BY_STATUS: Record<
+export const VERIFICATION_BY_STATUS: Record<
   ProfessionalApplicationStatus,
   VerificationStatus
 > = {
@@ -277,9 +277,6 @@ export function buildProfessionalWhere(
 export function toProfessionalSummary(
   row: ProfessionalRow,
 ): AdminProfessionalSummaryDto {
-  const isApproved =
-    row.applicationStatus === ProfessionalApplicationStatus.APPROVED;
-
   return {
     id: row.userId,
     name: professionalName(row),
@@ -287,10 +284,9 @@ export function toProfessionalSummary(
     service: row.serviceCategory as ServiceCategory | null,
     serviceArea: displayServiceArea(row),
     verification: VERIFICATION_BY_STATUS[row.applicationStatus],
-    availability:
-      isApproved && getProfileCompletion(row).isListed
-        ? 'available'
-        : 'not-listed',
+    availability: getProfileCompletion(row).isListed
+      ? 'available'
+      : 'not-listed',
     joinedAt: row.user.createdAt.toISOString(),
   };
 }

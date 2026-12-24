@@ -58,6 +58,12 @@ describe('buildSearchWhere', () => {
     });
   });
 
+  it('never lists a professional who has not been approved', () => {
+    expect(LISTED_PROFILE_WHERE).toMatchObject({
+      applicationStatus: 'APPROVED',
+    });
+  });
+
   it('requires every query word to match a name, role or care type', () => {
     const { AND } = buildSearchWhere(
       parse({ category: 'childcare', q: '  grace  nanny ' }).dto,

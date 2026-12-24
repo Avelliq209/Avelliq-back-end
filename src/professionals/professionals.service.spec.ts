@@ -95,7 +95,11 @@ describe('ProfessionalsService', () => {
       availableDays: [1, 3, 5],
       isVerified: false,
       isBackgroundChecked: false,
-      completion: { isListed: true, nextStep: 'Add a tagline' },
+      completion: {
+        hasRequiredFields: true,
+        isListed: false,
+        nextStep: 'Add a tagline',
+      },
     });
     expect(profile).not.toHaveProperty('city');
     expect(profile).not.toHaveProperty('backgroundCheckedAt');
@@ -109,6 +113,7 @@ describe('ProfessionalsService', () => {
 
     await expect(service.getMyProfile(USER_ID)).resolves.toMatchObject({
       isVerified: true,
+      completion: { isListed: true },
     });
   });
 

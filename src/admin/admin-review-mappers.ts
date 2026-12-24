@@ -19,7 +19,7 @@ export const STORED_REVIEW_STATUS = {
   hidden: 'HIDDEN',
 } satisfies Record<AdminReviewStatus, ReviewStatus>;
 
-const REVIEW_STATUS = {
+export const REVIEW_STATUS = {
   FLAGGED: 'flagged',
   PUBLISHED: 'published',
   HIDDEN: 'hidden',

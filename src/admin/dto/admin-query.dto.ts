@@ -58,6 +58,17 @@ export const VERIFICATION_FILTERS = [
 ] as const;
 export type VerificationFilter = (typeof VERIFICATION_FILTERS)[number];
 
+export const OVERVIEW_PERIODS = [
+  '7-days',
+  '30-days',
+  '90-days',
+  'yearly',
+] as const;
+export type OverviewPeriod = (typeof OVERVIEW_PERIODS)[number];
+
+export const APPLICATION_DECISIONS = ['approved', 'rejected'] as const;
+export type ApplicationDecision = (typeof APPLICATION_DECISIONS)[number];
+
 /** Sent as a POST body: admins search by name or email, which must stay out of URLs and request logs. */
 class AdminSearchDto {
   @IsOptional()
@@ -135,4 +146,14 @@ export class AdminReviewsSearchDto extends AdminSearchDto {
 export class ModerateReviewDto {
   @IsIn(MODERATION_DECISIONS)
   status: (typeof MODERATION_DECISIONS)[number];
+}
+
+export class DecideApplicationDto {
+  @IsIn(APPLICATION_DECISIONS)
+  decision: ApplicationDecision;
+}
+
+export class AdminOverviewQueryDto {
+  @IsIn(OVERVIEW_PERIODS)
+  period: OverviewPeriod;
 }

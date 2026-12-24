@@ -1,4 +1,5 @@
 import type { Prisma } from '../generated/prisma/client';
+import type { ProfessionalApplicationStatus } from '../generated/prisma/enums';
 
 /** The listing fields a professional fills in from their dashboard. */
 export interface ListingFields {
@@ -46,23 +47,29 @@ const isFilled = (value: ListingFields[ListingField]) => {
 export interface ProfileCompletion {
   /** Share of all listing fields filled, 0 to 100. */
   percent: number;
-  /** True once every required field is filled: the profile then appears in Find Care. */
+  /** True once every required field is filled; the profile then only needs an admin's approval. */
+  hasRequiredFields: boolean;
+  /** The profile appears in Find Care: it is approved and every required field is filled. */
   isListed: boolean;
   /** The first field still to fill, required ones first; null when everything is done. */
   nextStep: string | null;
 }
 
 export function getProfileCompletion(
-  profile: ListingFields,
+  profile: ListingFields & {
+    applicationStatus: ProfessionalApplicationStatus;
+  },
 ): ProfileCompletion {
   const all = [...LISTING_REQUIRED_FIELDS, ...LISTING_OPTIONAL_FIELDS];
   const missing = all.filter(({ field }) => !isFilled(profile[field]));
+  const hasRequiredFields = LISTING_REQUIRED_FIELDS.every(({ field }) =>
+    isFilled(profile[field]),
+  );
 
   return {
     percent: Math.round(((all.length - missing.length) / all.length) * 100),
-    isListed: LISTING_REQUIRED_FIELDS.every(({ field }) =>
-      isFilled(profile[field]),
-    ),
+    hasRequiredFields,
+    isListed: hasRequiredFields && profile.applicationStatus === 'APPROVED',
     nextStep: missing[0]?.label ?? null,
   };
 }
@@ -72,6 +79,7 @@ export function getProfileCompletion(
  * Text fields are trimmed on save, so a non-empty value is a filled one.
  */
 export const LISTED_PROFILE_WHERE = {
+  applicationStatus: 'APPROVED',
   serviceCategory: { not: null },
   careType: { not: null },
   roleTitle: { not: '' },

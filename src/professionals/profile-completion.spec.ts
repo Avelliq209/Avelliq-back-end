@@ -1,6 +1,9 @@
-import { getProfileCompletion, type ListingFields } from './profile-completion';
+import { getProfileCompletion } from './profile-completion';
 
-const EMPTY: ListingFields = {
+type Profile = Parameters<typeof getProfileCompletion>[0];
+
+const EMPTY: Profile = {
+  applicationStatus: 'APPROVED',
   careType: null,
   roleTitle: '',
   hourlyRate: null,
@@ -14,7 +17,7 @@ const EMPTY: ListingFields = {
   pitch: '',
 };
 
-const REQUIRED_FILLED: ListingFields = {
+const REQUIRED_FILLED: Profile = {
   ...EMPTY,
   careType: 'Nannies',
   roleTitle: 'Nanny',
@@ -29,6 +32,7 @@ describe('getProfileCompletion', () => {
   it('starts at zero and asks for the care type first', () => {
     expect(getProfileCompletion(EMPTY)).toEqual({
       percent: 0,
+      hasRequiredFields: false,
       isListed: false,
       nextStep: 'Choose the type of care you offer',
     });
@@ -37,10 +41,20 @@ describe('getProfileCompletion', () => {
   it('lists the profile once every required field is filled', () => {
     expect(getProfileCompletion(REQUIRED_FILLED)).toEqual({
       percent: 64,
+      hasRequiredFields: true,
       isListed: true,
       nextStep: 'Add a tagline',
     });
   });
+
+  it.each(['PENDING_REVIEW', 'REJECTED'] as const)(
+    'keeps a filled profile unlisted while the application is %s',
+    (applicationStatus) => {
+      expect(
+        getProfileCompletion({ ...REQUIRED_FILLED, applicationStatus }),
+      ).toMatchObject({ hasRequiredFields: true, isListed: false });
+    },
+  );
 
   it('reaches 100% with no next step when everything is filled', () => {
     const complete = {
@@ -53,6 +67,7 @@ describe('getProfileCompletion', () => {
 
     expect(getProfileCompletion(complete)).toEqual({
       percent: 100,
+      hasRequiredFields: true,
       isListed: true,
       nextStep: null,
     });

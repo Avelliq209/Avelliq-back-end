@@ -56,7 +56,7 @@ export function bookingStatusWhere(
   }
 }
 
-function bookingStatus(
+export function bookingStatus(
   {
     status,
     startsAt,

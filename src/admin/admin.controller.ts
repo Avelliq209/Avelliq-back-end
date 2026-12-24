@@ -8,23 +8,31 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 
 import { Roles } from '../common/decorators/roles.decorator';
 import { AdminBookingsService } from './admin-bookings.service';
+import { AdminOverviewService } from './admin-overview.service';
 import { AdminPaymentsService } from './admin-payments.service';
 import { AdminProfessionalsService } from './admin-professionals.service';
 import { AdminReviewsService } from './admin-reviews.service';
 import { AdminUsersService } from './admin-users.service';
 import {
   AdminBookingsSearchDto,
+  AdminOverviewQueryDto,
   AdminPaymentsSearchDto,
   AdminProfessionalsSearchDto,
   AdminReviewsSearchDto,
   AdminUsersSearchDto,
+  DecideApplicationDto,
   ModerateReviewDto,
 } from './dto/admin-query.dto';
 import type {
+  AdminActivityDto,
+  AdminGrowthPointDto,
+  AdminOverviewTotalsDto,
+  AdminTopServiceDto,
   AdminBookingDetailDto,
   AdminBookingMetricsDto,
   AdminBookingSummaryDto,
@@ -47,12 +55,37 @@ const idPipe = new ParseUUIDPipe({ version: '4' });
 @Controller('admin')
 export class AdminController {
   constructor(
+    private readonly overview: AdminOverviewService,
     private readonly users: AdminUsersService,
     private readonly professionals: AdminProfessionalsService,
     private readonly bookings: AdminBookingsService,
     private readonly payments: AdminPaymentsService,
     private readonly reviews: AdminReviewsService,
   ) {}
+
+  @Get('overview/totals')
+  overviewTotals(
+    @Query() { period }: AdminOverviewQueryDto,
+  ): Promise<AdminOverviewTotalsDto> {
+    return this.overview.totals(period);
+  }
+
+  @Get('overview/growth')
+  overviewGrowth(
+    @Query() { period }: AdminOverviewQueryDto,
+  ): Promise<AdminGrowthPointDto[]> {
+    return this.overview.growth(period);
+  }
+
+  @Get('overview/top-services')
+  topServices(): Promise<AdminTopServiceDto[]> {
+    return this.overview.topServices();
+  }
+
+  @Get('overview/activity')
+  recentActivity(): Promise<AdminActivityDto[]> {
+    return this.overview.activity();
+  }
 
   @Post('users/search')
   @HttpCode(HttpStatus.OK)
@@ -90,6 +123,15 @@ export class AdminController {
     @Param('id', idPipe) id: string,
   ): Promise<AdminProfessionalDetailDto> {
     return this.professionals.detail(id);
+  }
+
+  @Put('professionals/:id/application')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  decideApplication(
+    @Param('id', idPipe) id: string,
+    @Body() { decision }: DecideApplicationDto,
+  ): Promise<void> {
+    return this.professionals.decideApplication(id, decision);
   }
 
   @Post('bookings/search')

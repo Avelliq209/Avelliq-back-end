@@ -114,7 +114,7 @@ export class ProfessionalCareRequestsService {
     const profile = await this.findProfile(professionalId);
     if (!profile?.isListed) {
       throw new ConflictException(
-        'Finish your profile so clients can see who is applying.',
+        'You can apply once your profile is complete and our team has approved it.',
       );
     }
 

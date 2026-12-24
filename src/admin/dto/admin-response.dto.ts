@@ -184,3 +184,49 @@ export interface AdminReviewMetricsDto {
   flagged: number;
   hidden: number;
 }
+
+export interface AdminOverviewTotalDto {
+  value: number;
+  /** Percentage change; null when there is nothing to compare with. */
+  change: number | null;
+}
+
+export interface AdminOverviewTotalsDto {
+  /** Clients and professionals of all time; staff are left out. */
+  users: AdminOverviewTotalDto;
+  professionals: AdminOverviewTotalDto;
+  /** Booked in the period. */
+  bookings: AdminOverviewTotalDto;
+  /** What clients paid in the period and was not refunded, including the professionals' share. */
+  revenueCents: AdminOverviewTotalDto;
+}
+
+export interface AdminGrowthPointDto {
+  /** The first day of the day, week or month, e.g. "2026-12-01", in Central Time. */
+  start: string;
+  /** Everyone who had joined by the end of it. */
+  users: number;
+  bookings: number;
+  revenueCents: number;
+}
+
+export interface AdminTopServiceDto {
+  service: ServiceCategory;
+  bookings: number;
+  /** Whole percentage of all bookings. */
+  share: number;
+}
+
+/** `status` is where the booking, payment, account or review stands now. */
+export type AdminActivityDto = {
+  id: string;
+  /** The person behind the event: the client, or the professional who applied. */
+  name: string;
+  at: string;
+} & (
+  | { kind: 'booking'; service: ServiceCategory; status: AdminBookingStatus }
+  | { kind: 'payment'; amountCents: number; status: 'paid' | 'refunded' }
+  | { kind: 'registration'; status: 'active' | 'pending' }
+  | { kind: 'application'; status: VerificationStatus }
+  | { kind: 'review'; rating: number; status: AdminReviewStatus }
+);
