@@ -28,6 +28,7 @@ import { HealthModule } from './health/health.module';
 import { MembershipsModule } from './memberships/memberships.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
+import { PayoutsModule } from './payouts/payouts.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ProfessionalsModule } from './professionals/professionals.module';
 import { ProfessionalOnboardingModule } from './professional-onboarding/professional-onboarding.module';
@@ -66,6 +67,7 @@ import { SearchModule } from './search/search.module';
     EarningsModule,
     MembershipsModule,
     NotificationsModule,
+    PayoutsModule,
     ProfessionalsModule,
     QuestionnaireModule,
     ProfessionalOnboardingModule,

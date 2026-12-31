@@ -15,7 +15,7 @@ import {
   reviewActivity,
   userActivity,
 } from './admin-overview-mappers';
-import { DIRECTORY_ROLES } from './admin-mappers';
+import { ADMIN_TIME_ZONE, DIRECTORY_ROLES } from './admin-mappers';
 import { PAYMENT_STATUS_WHERE } from './admin-payment-mappers';
 import type { OverviewPeriod } from './dto/admin-query.dto';
 import type {
@@ -26,8 +26,6 @@ import type {
 } from './dto/admin-response.dto';
 
 const DAY_MS = 86_400_000;
-/** Mirrors ADMIN_TIME_ZONE in avelliq-client: admin records are always shown in Central Time. */
-const ADMIN_TIME_ZONE = 'America/Chicago';
 const TOP_SERVICES = 4;
 const RECENT_ACTIVITY = 5;
 

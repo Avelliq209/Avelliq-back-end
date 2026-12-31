@@ -16,6 +16,7 @@ import { AdminBookingsService } from './admin-bookings.service';
 import { AdminOverviewService } from './admin-overview.service';
 import { AdminPaymentsService } from './admin-payments.service';
 import { AdminProfessionalsService } from './admin-professionals.service';
+import { AdminReportsService } from './admin-reports.service';
 import { AdminReviewsService } from './admin-reviews.service';
 import { AdminUsersService } from './admin-users.service';
 import {
@@ -24,6 +25,7 @@ import {
   AdminOverviewQueryDto,
   AdminPaymentsSearchDto,
   AdminProfessionalsSearchDto,
+  AdminReportQueryDto,
   AdminReviewsSearchDto,
   AdminUsersSearchDto,
   DecideApplicationDto,
@@ -41,6 +43,7 @@ import type {
   AdminPageDto,
   AdminPaymentDto,
   AdminPaymentMetricsDto,
+  AdminReportDto,
   AdminReviewDto,
   AdminReviewMetricsDto,
   AdminProfessionalDetailDto,
@@ -63,6 +66,7 @@ export class AdminController {
     private readonly bookings: AdminBookingsService,
     private readonly payments: AdminPaymentsService,
     private readonly reviews: AdminReviewsService,
+    private readonly reports: AdminReportsService,
   ) {}
 
   @Get('overview/totals')
@@ -207,5 +211,10 @@ export class AdminController {
     @Body() decision: ModerateReviewDto,
   ): Promise<void> {
     return this.reviews.moderate(id, decision);
+  }
+
+  @Get('reports')
+  report(@Query() { end }: AdminReportQueryDto): Promise<AdminReportDto> {
+    return this.reports.report(end);
   }
 }

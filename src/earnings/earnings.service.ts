@@ -27,9 +27,14 @@ const earningBookingsWhere = (professionalId: string) =>
   }) satisfies Prisma.BookingWhereInput;
 
 const transactionStatus = (
-  { status, endsAt }: { status: BookingStatus; endsAt: Date },
+  {
+    status,
+    endsAt,
+    paidOutAt,
+  }: { status: BookingStatus; endsAt: Date; paidOutAt: Date | null },
   now: Date,
 ): EarningsTransactionDto['status'] => {
+  if (paidOutAt) return 'paid-out';
   if (status === 'CANCELLED') return 'cancelled';
   return endsAt <= now ? 'completed' : 'upcoming';
 };
@@ -119,6 +124,7 @@ export class EarningsService {
         status: true,
         paidAt: true,
         endsAt: true,
+        paidOutAt: true,
         serviceCategory: true,
         careAmountCents: true,
         client: {

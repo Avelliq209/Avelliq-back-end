@@ -38,6 +38,9 @@ const JOINED_WITHIN_DAYS: Record<JoinedWithin, number> = {
 export const joinedSince = (range: JoinedWithin, now: Date) =>
   new Date(now.getTime() - JOINED_WITHIN_DAYS[range] * DAY_MS);
 
+/** Mirrors ADMIN_TIME_ZONE in avelliq-client: admin records are always shown in Central Time. */
+export const ADMIN_TIME_ZONE = 'America/Chicago';
+
 /** The users the admin directory lists: people who use the marketplace, not staff. */
 export const DIRECTORY_ROLES = [Role.CLIENT, Role.PROFESSIONAL];
 

@@ -229,3 +229,28 @@ export type AdminActivityDto = {
   | { kind: 'application'; status: VerificationStatus }
   | { kind: 'review'; rating: number; status: AdminReviewStatus }
 );
+
+export interface AdminServicePerformanceDto {
+  service: ServiceCategory;
+  bookings: number;
+  /** Everything clients paid, including anything refunded since. */
+  grossCents: number;
+}
+
+export interface AdminReportPeriodDto {
+  /** First and last days in Central Time, e.g. "2026-12-02". */
+  start: string;
+  end: string;
+  /** Bookings made in each equal part of the period. */
+  bookingVolume: number[];
+  /** Where the period's bookings stand now. */
+  outcomes: Record<AdminBookingStatus, number>;
+  services: AdminServicePerformanceDto[];
+  /** Of the reviews left in the period; null when there are none. */
+  averageRating: number | null;
+}
+
+export interface AdminReportDto {
+  current: AdminReportPeriodDto;
+  prior: AdminReportPeriodDto;
+}

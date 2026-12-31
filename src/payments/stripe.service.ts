@@ -18,6 +18,10 @@ export class StripeService {
       config.get('STRIPE_WEBHOOK_SECRET', { infer: true }) || null;
   }
 
+  get isConfigured(): boolean {
+    return this.stripe !== null;
+  }
+
   get client(): Stripe {
     if (!this.stripe)
       throw new ServiceUnavailableException(NOT_CONFIGURED_MESSAGE);

@@ -55,6 +55,7 @@ model User {
   blockedTimes           BlockedTime[]
   notificationPreference NotificationPreference?
   membership             Membership?
+  payoutAccount          PayoutAccount?
 
   @@map("users")
 }
@@ -252,6 +253,10 @@ model Booking {
   paidAt             DateTime?
   /// Set when the whole payment was returned; refunds are never partial.
   refundedAt         DateTime?
+  /// When careAmountCents was sent to the professional's Stripe account.
+  paidOutAt          DateTime?
+  /// The Stripe transfer that sent it.
+  payoutTransferId   String?       @unique
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
 
@@ -462,6 +467,18 @@ enum MembershipPlan {
   FREE
   STANDARD
   PREMIUM
+}
+
+/// Created when a professional first sets up payouts. Stripe holds their bank and identity details.
+model PayoutAccount {
+  userId          String   @id @db.Uuid
+  /// The connected account that receives transfers; its status is always read from Stripe.
+  stripeAccountId String   @unique
+  createdAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("payout_accounts")
 }
 
 /// Created when a professional first goes to pay; without one they are on the Free plan.

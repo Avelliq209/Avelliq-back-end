@@ -20,6 +20,7 @@ const LINKS = {
   clientMessages: '/dashboard/messages',
   professionalBookings: '/professional/bookings',
   professionalProfile: '/professional/profile',
+  professionalEarnings: '/professional/earnings',
   professionalReviews: '/professional/reviews',
   professionalSettings: '/professional/settings',
   professionalMessages: '/professional/messages',
@@ -259,6 +260,15 @@ export const notificationTemplates = {
       title: 'Refund issued',
       body: `Your refund of ${formatCents(totalCents)} is on its way to your card. It can take 5 to 10 business days to appear.`,
       href: LINKS.clientPayments,
+    };
+  },
+
+  payoutSent(amountCents: number, date: string): NotificationContent {
+    return {
+      category: 'PAYMENT',
+      title: 'Payout sent',
+      body: `${formatCents(amountCents)} for your ${date} booking is on its way to your bank account.`,
+      href: LINKS.professionalEarnings,
     };
   },
 

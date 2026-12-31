@@ -2,10 +2,12 @@ import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
+  IsISO8601,
   IsInt,
   IsOptional,
   IsString,
   Max,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -157,6 +159,13 @@ export class DecideApplicationDto {
 export class AdminOverviewQueryDto {
   @IsIn(OVERVIEW_PERIODS)
   period: OverviewPeriod;
+}
+
+export class AdminReportQueryDto {
+  /** The last day of the report, in Central Time, e.g. "2026-12-31". */
+  @IsISO8601({ strict: true })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'end must be a calendar day' })
+  end: string;
 }
 
 export class SetSuspensionDto {

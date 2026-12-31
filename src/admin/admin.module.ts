@@ -8,6 +8,7 @@ import { AdminController } from './admin.controller';
 import { AdminOverviewService } from './admin-overview.service';
 import { AdminPaymentsService } from './admin-payments.service';
 import { AdminProfessionalsService } from './admin-professionals.service';
+import { AdminReportsService } from './admin-reports.service';
 import { AdminReviewsService } from './admin-reviews.service';
 import { AdminUsersService } from './admin-users.service';
 
@@ -21,6 +22,7 @@ import { AdminUsersService } from './admin-users.service';
     AdminBookingsService,
     AdminPaymentsService,
     AdminReviewsService,
+    AdminReportsService,
   ],
 })
 export class AdminModule {}

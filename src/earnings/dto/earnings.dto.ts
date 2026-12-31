@@ -22,8 +22,11 @@ export class EarningsTransactionDto {
   serviceCategory: string;
   clientName: string;
   amount: number;
-  /** Upcoming until the care has ended; cancelled means a late cancellation, which is still earned. */
-  status: 'completed' | 'upcoming' | 'cancelled';
+  /**
+   * Upcoming until the care has ended; cancelled means a late cancellation, which is still earned.
+   * Either becomes paid-out once the money is sent.
+   */
+  status: 'completed' | 'upcoming' | 'cancelled' | 'paid-out';
 }
 
 export class EarningsDto {
