@@ -229,6 +229,30 @@ export const notificationTemplates = {
     };
   },
 
+  clientBookingCancelledByAvelliq({
+    professionalName,
+    date,
+  }: BookingParties): NotificationContent {
+    return {
+      category: 'BOOKING',
+      title: 'Booking cancelled',
+      body: `Avelliq cancelled your booking with ${professionalName} for ${date}. Contact support if you have questions.`,
+      href: LINKS.clientBookings,
+    };
+  },
+
+  professionalBookingCancelledByAvelliq({
+    clientName,
+    date,
+  }: BookingParties): NotificationContent {
+    return {
+      category: 'BOOKING',
+      title: 'Booking cancelled',
+      body: `Avelliq cancelled ${clientName}'s booking with you for ${date}. Contact support if you have questions.`,
+      href: LINKS.professionalBookings,
+    };
+  },
+
   refundIssued(totalCents: number): NotificationContent {
     return {
       category: 'PAYMENT',

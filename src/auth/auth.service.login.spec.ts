@@ -21,11 +21,12 @@ import type { SessionsService } from './sessions.service';
 const EMAIL = 'client@example.com';
 const PASSWORD = 'correct-horse-battery';
 
-async function buildService(role: Role) {
+async function buildService(role: Role, suspendedAt: Date | null = null) {
   const user = {
     id: 'user-1',
     email: EMAIL,
     role,
+    suspendedAt,
     passwordHash: await argon2.hash(PASSWORD),
   };
   const prisma = {
@@ -113,6 +114,19 @@ describe('AuthService.login role check', () => {
         role: Role.PROFESSIONAL,
       }),
     ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('refuses a suspended account, but only once the password is right', async () => {
+    const { service, start } = await buildService(Role.CLIENT, new Date());
+    const attempt = { email: EMAIL, rememberMe: false, role: Role.CLIENT };
+
+    await expect(
+      service.login({ ...attempt, password: PASSWORD }),
+    ).rejects.toThrow('Your account is suspended.');
+    await expect(
+      service.login({ ...attempt, password: 'wrong-password' }),
+    ).rejects.toThrow(UnauthorizedException);
+    expect(start).not.toHaveBeenCalled();
   });
 
   it('signs in when the tab matches the account', async () => {

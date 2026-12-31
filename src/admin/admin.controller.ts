@@ -20,6 +20,7 @@ import { AdminReviewsService } from './admin-reviews.service';
 import { AdminUsersService } from './admin-users.service';
 import {
   AdminBookingsSearchDto,
+  AdminCancelBookingDto,
   AdminOverviewQueryDto,
   AdminPaymentsSearchDto,
   AdminProfessionalsSearchDto,
@@ -27,6 +28,7 @@ import {
   AdminUsersSearchDto,
   DecideApplicationDto,
   ModerateReviewDto,
+  SetSuspensionDto,
 } from './dto/admin-query.dto';
 import type {
   AdminActivityDto,
@@ -105,6 +107,15 @@ export class AdminController {
     return this.users.detail(id);
   }
 
+  @Put('users/:id/suspension')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  setSuspension(
+    @Param('id', idPipe) id: string,
+    @Body() { suspended }: SetSuspensionDto,
+  ): Promise<void> {
+    return this.users.setSuspension(id, suspended);
+  }
+
   @Post('professionals/search')
   @HttpCode(HttpStatus.OK)
   searchProfessionals(
@@ -152,6 +163,15 @@ export class AdminController {
     @Param('reference') reference: string,
   ): Promise<AdminBookingDetailDto> {
     return this.bookings.detail(reference);
+  }
+
+  @Post('bookings/:reference/cancel')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  cancelBooking(
+    @Param('reference') reference: string,
+    @Body() { refund }: AdminCancelBookingDto,
+  ): Promise<void> {
+    return this.bookings.cancel(reference, refund);
   }
 
   @Post('payments/search')

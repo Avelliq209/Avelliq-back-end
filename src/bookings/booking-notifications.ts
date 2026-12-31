@@ -65,26 +65,50 @@ export function bookingNotifications(
   ];
 }
 
+const refundNotifications = (
+  { clientId, totalCents }: BookingWithParties,
+  refunded: boolean,
+): NotificationDelivery[] =>
+  refunded
+    ? [{ userId: clientId, ...notificationTemplates.refundIssued(totalCents) }]
+    : [];
+
 export function cancellationNotifications(
   booking: BookingWithParties,
   refunded: boolean,
 ): NotificationDelivery[] {
   const parties = partiesOf(booking);
-  const { clientId, professionalId, totalCents } = booking;
+  const { clientId, professionalId } = booking;
 
-  const refund = {
-    userId: clientId,
-    ...notificationTemplates.refundIssued(totalCents),
-  };
   return [
     {
       userId: clientId,
       ...notificationTemplates.cancellationConfirmed(parties),
     },
-    ...(refunded ? [refund] : []),
+    ...refundNotifications(booking, refunded),
     {
       userId: professionalId,
       ...notificationTemplates.bookingCancelledByClient(parties),
+    },
+  ];
+}
+
+export function adminCancellationNotifications(
+  booking: BookingWithParties,
+  refunded: boolean,
+): NotificationDelivery[] {
+  const parties = partiesOf(booking);
+  const { clientId, professionalId } = booking;
+
+  return [
+    {
+      userId: clientId,
+      ...notificationTemplates.clientBookingCancelledByAvelliq(parties),
+    },
+    ...refundNotifications(booking, refunded),
+    {
+      userId: professionalId,
+      ...notificationTemplates.professionalBookingCancelledByAvelliq(parties),
     },
   ];
 }

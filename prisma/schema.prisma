@@ -28,6 +28,8 @@ model User {
   passwordHash    String
   role            Role
   emailVerifiedAt DateTime?
+  /// Set while an admin has suspended the account: it cannot sign in, and professionals are not listed.
+  suspendedAt     DateTime?
   termsAcceptedAt DateTime
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt

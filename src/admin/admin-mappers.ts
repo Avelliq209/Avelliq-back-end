@@ -12,6 +12,7 @@ import { getProfileCompletion } from '../professionals/profile-completion';
 import type {
   AdminProfessionalsSearchDto,
   AdminUsersSearchDto,
+  AdminUserStatus,
   JoinedWithin,
 } from './dto/admin-query.dto';
 import type {
@@ -22,6 +23,7 @@ import type {
   AdminUserActivityDto,
   AdminUserDetailDto,
   AdminUserSummaryDto,
+  ProfessionalAvailability,
   VerificationStatus,
 } from './dto/admin-response.dto';
 
@@ -55,6 +57,7 @@ export const USER_ROW_SELECT = {
   email: true,
   role: true,
   emailVerifiedAt: true,
+  suspendedAt: true,
   createdAt: true,
   clientProfile: { select: { fullName: true, phoneNumber: true, city: true } },
   professionalProfile: {
@@ -96,12 +99,11 @@ export function buildUserWhere(
   ];
 
   if (search.status === 'active') {
-    conditions.push({ emailVerifiedAt: { not: null } });
+    conditions.push({ emailVerifiedAt: { not: null }, suspendedAt: null });
   } else if (search.status === 'pending') {
-    conditions.push({ emailVerifiedAt: null });
+    conditions.push({ emailVerifiedAt: null, suspendedAt: null });
   } else if (search.status === 'suspended') {
-    // Suspension does not exist yet, so no account can match.
-    conditions.push({ id: { in: [] } });
+    conditions.push({ suspendedAt: { not: null } });
   }
 
   if (search.joined) {
@@ -117,6 +119,14 @@ export function displayName(row: UserRow): string {
   return row.email;
 }
 
+export function userStatus({
+  emailVerifiedAt,
+  suspendedAt,
+}: Pick<UserRow, 'emailVerifiedAt' | 'suspendedAt'>): AdminUserStatus {
+  if (suspendedAt) return 'suspended';
+  return emailVerifiedAt ? 'active' : 'pending';
+}
+
 const accountId = (id: string) => `AVL-${id.slice(0, 8).toUpperCase()}`;
 
 export function toUserSummary(row: UserRow): AdminUserSummaryDto {
@@ -127,7 +137,7 @@ export function toUserSummary(row: UserRow): AdminUserSummaryDto {
     email: row.email,
     isEmailVerified: row.emailVerifiedAt !== null,
     type: row.role === Role.PROFESSIONAL ? 'professional' : 'client',
-    status: row.emailVerifiedAt ? 'active' : 'pending',
+    status: userStatus(row),
     joinedAt: row.createdAt.toISOString(),
   };
 }
@@ -172,6 +182,14 @@ export function toUserDetail(
       kind: 'verified',
       label: 'Email address verified',
       at: row.emailVerifiedAt.toISOString(),
+    });
+  }
+  if (row.suspendedAt) {
+    activity.push({
+      id: 'suspended',
+      kind: 'suspended',
+      label: 'Account suspended',
+      at: row.suspendedAt.toISOString(),
     });
   }
   const bookingLabel =
@@ -233,7 +251,14 @@ export const PROFESSIONAL_ROW_SELECT = {
   likes: true,
   dislikes: true,
   pitch: true,
-  user: { select: { email: true, createdAt: true, emailVerifiedAt: true } },
+  user: {
+    select: {
+      email: true,
+      createdAt: true,
+      emailVerifiedAt: true,
+      suspendedAt: true,
+    },
+  },
 } satisfies Prisma.ProfessionalProfileSelect;
 
 export type ProfessionalRow = Prisma.ProfessionalProfileGetPayload<{
@@ -274,6 +299,11 @@ export function buildProfessionalWhere(
   return { AND: conditions };
 }
 
+function availability(row: ProfessionalRow): ProfessionalAvailability {
+  if (row.user.suspendedAt) return 'suspended';
+  return getProfileCompletion(row).isListed ? 'available' : 'not-listed';
+}
+
 export function toProfessionalSummary(
   row: ProfessionalRow,
 ): AdminProfessionalSummaryDto {
@@ -284,9 +314,7 @@ export function toProfessionalSummary(
     service: row.serviceCategory as ServiceCategory | null,
     serviceArea: displayServiceArea(row),
     verification: VERIFICATION_BY_STATUS[row.applicationStatus],
-    availability: getProfileCompletion(row).isListed
-      ? 'available'
-      : 'not-listed',
+    availability: availability(row),
     joinedAt: row.user.createdAt.toISOString(),
   };
 }

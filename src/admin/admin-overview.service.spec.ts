@@ -20,6 +20,7 @@ const user = {
   email: 'sam@example.com',
   role: 'CLIENT' as const,
   emailVerifiedAt: null,
+  suspendedAt: null,
   createdAt: at('09:00'),
   clientProfile: { fullName: 'Sam Lee', phoneNumber: null, city: null },
   professionalProfile: null,

@@ -8,6 +8,7 @@ import {
 import {
   displayName,
   USER_ROW_SELECT,
+  userStatus,
   VERIFICATION_BY_STATUS,
 } from './admin-mappers';
 import { REVIEW_STATUS } from './admin-review-mappers';
@@ -105,7 +106,7 @@ export function userActivity(row: UserRow): AdminActivityDto {
   return {
     ...event,
     kind: 'registration',
-    status: row.emailVerifiedAt ? 'active' : 'pending',
+    status: userStatus(row),
   };
 }
 

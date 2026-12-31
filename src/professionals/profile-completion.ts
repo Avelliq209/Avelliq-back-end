@@ -77,6 +77,7 @@ export function getProfileCompletion(
 /**
  * The same rule as getProfileCompletion's isListed, as a query filter for Find Care.
  * Text fields are trimmed on save, so a non-empty value is a filled one.
+ * It also leaves out suspended accounts, which cannot sign in to see their own completion.
  */
 export const LISTED_PROFILE_WHERE = {
   applicationStatus: 'APPROVED',
@@ -88,4 +89,5 @@ export const LISTED_PROFILE_WHERE = {
   availableDays: { isEmpty: false },
   headline: { not: '' },
   about: { not: '' },
+  user: { suspendedAt: null },
 } satisfies Prisma.ProfessionalProfileWhereInput;

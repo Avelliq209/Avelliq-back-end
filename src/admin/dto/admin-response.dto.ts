@@ -29,7 +29,7 @@ export interface AdminUserSummaryDto {
 
 export interface AdminUserActivityDto {
   id: string;
-  kind: 'booking' | 'verified' | 'created';
+  kind: 'booking' | 'verified' | 'created' | 'suspended';
   label: string;
   at: string;
 }
@@ -49,14 +49,13 @@ export interface AdminUserMetricsDto {
   total: number;
   active: number;
   newThisMonth: number;
-  /** Accounts cannot be suspended yet, so this stays 0 until they can. */
   suspended: number;
 }
 
 export type VerificationStatus =
   'verified' | 'pending-review' | 'action-required';
 
-export type ProfessionalAvailability = 'available' | 'not-listed';
+export type ProfessionalAvailability = 'available' | 'not-listed' | 'suspended';
 
 export interface AdminProfessionalSummaryDto {
   id: string;
@@ -226,7 +225,7 @@ export type AdminActivityDto = {
 } & (
   | { kind: 'booking'; service: ServiceCategory; status: AdminBookingStatus }
   | { kind: 'payment'; amountCents: number; status: 'paid' | 'refunded' }
-  | { kind: 'registration'; status: 'active' | 'pending' }
+  | { kind: 'registration'; status: AdminUserStatus }
   | { kind: 'application'; status: VerificationStatus }
   | { kind: 'review'; rating: number; status: AdminReviewStatus }
 );

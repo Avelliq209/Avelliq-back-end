@@ -4,6 +4,7 @@ import {
   BOOKING_NOT_FOUND_MESSAGE,
   VISIBLE_BOOKING_STATUSES,
 } from '../bookings/booking-queries';
+import { BookingsService } from '../bookings/bookings.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ADMIN_BOOKING_DETAIL_SELECT,
@@ -27,7 +28,10 @@ import type {
 
 @Injectable()
 export class AdminBookingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly bookings: BookingsService,
+  ) {}
 
   async search(
     search: AdminBookingsSearchDto,
@@ -81,6 +85,10 @@ export class AdminBookingsService {
     if (!row) throw new NotFoundException(BOOKING_NOT_FOUND_MESSAGE);
 
     return toAdminBookingDetail(row, now);
+  }
+
+  cancel(reference: string, refund: boolean): Promise<void> {
+    return this.bookings.cancelAsAdmin(reference, refund);
   }
 
   /** Cancelling is the last change a booking gets, so its update time is when it was cancelled. */

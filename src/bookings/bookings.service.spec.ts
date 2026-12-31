@@ -1,4 +1,9 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import Stripe from 'stripe';
 
 import type { FieldEncryptionService } from '../common/crypto/field-encryption.service';
@@ -97,13 +102,14 @@ describe('BookingsService', () => {
   };
   const notifications = { notify: jest.fn() };
   const paymentIntents = { create: jest.fn(), retrieve: jest.fn() };
+  const refunds = { create: jest.fn() };
   const encryption = {
     encrypt: (value: string) => `enc:${value}`,
     decrypt: (value: string) => value.slice('enc:'.length),
   };
   const service = new BookingsService(
     prisma as unknown as PrismaService,
-    { client: { paymentIntents } } as unknown as StripeService,
+    { client: { paymentIntents, refunds } } as unknown as StripeService,
     encryption as unknown as FieldEncryptionService,
     notifications as unknown as NotificationsService,
   );
@@ -319,6 +325,103 @@ describe('BookingsService', () => {
       await expect(
         service.syncPayment(CLIENT_ID, 'AV-261208-ABCD'),
       ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('cancelAsAdmin', () => {
+    const REFERENCE = 'AV-261208-ABCD';
+    const DURING = new Date('2026-12-08T21:00:00.000Z');
+    const open = {
+      id: BOOKING_ID,
+      status: 'CONFIRMED',
+      endsAt: dto.endsAt,
+      paidAt: NOW,
+      paymentIntentId: 'pi_123',
+    };
+
+    beforeEach(() => {
+      prisma.booking.findFirst.mockResolvedValue(open);
+      refunds.create.mockResolvedValue({ id: 're_1', status: 'succeeded' });
+    });
+
+    it('refunds in full, even once the care has started, and tells both people', async () => {
+      await service.cancelAsAdmin(REFERENCE, true, DURING);
+
+      expect(refunds.create).toHaveBeenCalledWith(
+        containing({ payment_intent: 'pi_123' }),
+        { idempotencyKey: `refund-${BOOKING_ID}` },
+      );
+      expect(prisma.booking.updateMany).toHaveBeenCalledWith({
+        where: { id: BOOKING_ID, status: { in: ['PENDING', 'CONFIRMED'] } },
+        data: { status: 'CANCELLED', refundedAt: DURING },
+      });
+      expect(notifications.notify).toHaveBeenCalledWith(
+        [
+          containing({ userId: CLIENT_ID, title: 'Booking cancelled' }),
+          containing({ userId: CLIENT_ID, title: 'Refund issued' }),
+          containing({ userId: PROFESSIONAL_ID, title: 'Booking cancelled' }),
+        ],
+        prisma,
+      );
+    });
+
+    it('keeps the payment when the admin chooses not to refund', async () => {
+      await service.cancelAsAdmin(REFERENCE, false, NOW);
+
+      expect(refunds.create).not.toHaveBeenCalled();
+      expect(prisma.booking.updateMany).toHaveBeenCalledWith(
+        containing({ data: { status: 'CANCELLED', refundedAt: null } }),
+      );
+      expect(notifications.notify).toHaveBeenCalledWith(
+        [
+          containing({ userId: CLIENT_ID }),
+          containing({ userId: PROFESSIONAL_ID }),
+        ],
+        prisma,
+      );
+    });
+
+    it('leaves the booking in place when the refund fails', async () => {
+      refunds.create.mockResolvedValue({ id: 're_1', status: 'failed' });
+
+      await expect(
+        service.cancelAsAdmin(REFERENCE, true, NOW),
+      ).rejects.toBeInstanceOf(BadGatewayException);
+      expect(prisma.booking.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('records the refund when someone else cancelled in the meantime', async () => {
+      prisma.booking.updateMany.mockResolvedValue({ count: 0 });
+
+      await service.cancelAsAdmin(REFERENCE, true, NOW);
+
+      expect(prisma.booking.updateMany).toHaveBeenLastCalledWith({
+        where: { id: BOOKING_ID, refundedAt: null },
+        data: { refundedAt: NOW },
+      });
+      expect(notifications.notify).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['already cancelled', { status: 'CANCELLED' }, NOW],
+      ['over', {}, dto.endsAt],
+      ['unpaid but asked to refund', { paidAt: null }, NOW],
+    ])('refuses a booking that is %s', async (_, changes, now) => {
+      prisma.booking.findFirst.mockResolvedValue({ ...open, ...changes });
+
+      await expect(
+        service.cancelAsAdmin(REFERENCE, true, now),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(refunds.create).not.toHaveBeenCalled();
+      expect(prisma.booking.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('404s for an unknown reference', async () => {
+      prisma.booking.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.cancelAsAdmin(REFERENCE, true, NOW),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 

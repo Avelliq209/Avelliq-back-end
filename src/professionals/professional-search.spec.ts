@@ -58,9 +58,10 @@ describe('buildSearchWhere', () => {
     });
   });
 
-  it('never lists a professional who has not been approved', () => {
+  it('never lists a professional who is not approved or is suspended', () => {
     expect(LISTED_PROFILE_WHERE).toMatchObject({
       applicationStatus: 'APPROVED',
+      user: { suspendedAt: null },
     });
   });
 

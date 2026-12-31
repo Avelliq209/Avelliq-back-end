@@ -11,14 +11,19 @@ import Stripe from 'stripe';
 import { getCategoryLabelFor } from '../auth/professional-options';
 import { FieldEncryptionService } from '../common/crypto/field-encryption.service';
 import type { Prisma } from '../generated/prisma/client';
-import { NotificationsService } from '../notifications/notifications.service';
+import {
+  type NotificationDelivery,
+  NotificationsService,
+} from '../notifications/notifications.service';
 import { StripeService } from '../payments/stripe.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { professionalName } from '../professionals/professional-name';
 import { LISTED_PROFILE_WHERE } from '../professionals/profile-completion';
 import {
+  adminCancellationNotifications,
   BOOKING_PARTIES_SELECT,
   bookingNotifications,
+  type BookingWithParties,
   cancellationNotifications,
   type PaymentOutcome,
   rescheduleNotifications,
@@ -72,7 +77,8 @@ const SLOT_TAKEN_MESSAGE =
 const TIME_BLOCKED_MESSAGE =
   'This professional is not available at that time. Choose another time.';
 const REFUND_FAILED_MESSAGE =
-  "We couldn't refund your payment, so your booking was not cancelled.";
+  "We couldn't refund the payment, so the booking was not cancelled.";
+const ALREADY_CANCELLED_MESSAGE = 'This booking is already cancelled.';
 
 const isUniqueViolation = (error: unknown) =>
   typeof error === 'object' &&
@@ -251,10 +257,6 @@ export class BookingsService {
     return this.toDetail(updated);
   }
 
-  /**
-   * Refunds before updating the booking: a failed refund leaves the booking in place, and the
-   * idempotency key makes a retry or a double click reuse the first refund.
-   */
   async cancelBooking(
     clientId: string,
     reference: string,
@@ -271,25 +273,59 @@ export class BookingsService {
         'The free cancellation period for this booking has ended.',
       );
     }
-    if (refundIntentId) await this.refundPayment(refundIntentId, booking.id);
 
-    await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.booking.updateMany({
-        where: { id: booking.id, status: { in: OPEN_BOOKING_STATUSES } },
-        data: { status: 'CANCELLED', refundedAt: refundIntentId ? now : null },
-      });
-      if (count === 0) return;
-
-      const parties = await tx.booking.findUniqueOrThrow({
-        where: { id: booking.id },
-        select: BOOKING_PARTIES_SELECT,
-      });
-      await this.notifications.notify(
-        cancellationNotifications(parties, refundIntentId !== null),
-        tx,
-      );
-    });
+    await this.closeBooking(
+      booking.id,
+      refundIntentId,
+      cancellationNotifications,
+      now,
+    );
     return this.getBooking(clientId, reference);
+  }
+
+  /**
+   * Admins can end any booking that is not over yet, even one under way. The free cancellation
+   * period does not apply: the admin decides whether the client is refunded.
+   */
+  async cancelAsAdmin(
+    reference: string,
+    refund: boolean,
+    now = new Date(),
+  ): Promise<void> {
+    const booking = await this.prisma.booking.findFirst({
+      where: { reference, status: { in: VISIBLE_BOOKING_STATUSES } },
+      select: {
+        id: true,
+        status: true,
+        endsAt: true,
+        paidAt: true,
+        paymentIntentId: true,
+      },
+    });
+    if (!booking) throw new NotFoundException(BOOKING_NOT_FOUND_MESSAGE);
+    if (booking.status === 'CANCELLED') {
+      throw new ConflictException(ALREADY_CANCELLED_MESSAGE);
+    }
+    if (
+      !OPEN_BOOKING_STATUSES.includes(booking.status) ||
+      booking.endsAt <= now
+    ) {
+      throw new ConflictException(
+        'This booking is already over, so it can no longer be cancelled.',
+      );
+    }
+    const refundIntentId =
+      refund && booking.paidAt ? booking.paymentIntentId : null;
+    if (refund && !refundIntentId) {
+      throw new ConflictException('This booking has no payment to refund.');
+    }
+
+    await this.closeBooking(
+      booking.id,
+      refundIntentId,
+      adminCancellationNotifications,
+      now,
+    );
   }
 
   /** Moves a booking with its length and price unchanged, so no money moves. */
@@ -383,6 +419,48 @@ export class BookingsService {
     if (exists) await this.applyPaymentIntent(intent, bookingId);
   }
 
+  /**
+   * Refunds before updating the booking: a failed refund leaves the booking in place, and the
+   * idempotency key makes a retry or a double click reuse the first refund.
+   */
+  private async closeBooking(
+    id: string,
+    refundIntentId: string | null,
+    describe: (
+      booking: BookingWithParties,
+      refunded: boolean,
+    ) => NotificationDelivery[],
+    now: Date,
+  ): Promise<void> {
+    if (refundIntentId) await this.refundPayment(refundIntentId, id);
+
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.booking.updateMany({
+        where: { id, status: { in: OPEN_BOOKING_STATUSES } },
+        data: { status: 'CANCELLED', refundedAt: refundIntentId ? now : null },
+      });
+      if (count === 0) {
+        // Someone else cancelled it without a refund in the meantime; the money still went back.
+        if (refundIntentId) {
+          await tx.booking.updateMany({
+            where: { id, refundedAt: null },
+            data: { refundedAt: now },
+          });
+        }
+        return;
+      }
+
+      const parties = await tx.booking.findUniqueOrThrow({
+        where: { id },
+        select: BOOKING_PARTIES_SELECT,
+      });
+      await this.notifications.notify(
+        describe(parties, refundIntentId !== null),
+        tx,
+      );
+    });
+  }
+
   /** The client's own booking, as long as it is neither cancelled nor under way. */
   private async findChangeableBooking(
     clientId: string,
@@ -403,7 +481,7 @@ export class BookingsService {
     });
     if (!booking) throw new NotFoundException(BOOKING_NOT_FOUND_MESSAGE);
     if (booking.status === 'CANCELLED') {
-      throw new ConflictException('This booking is already cancelled.');
+      throw new ConflictException(ALREADY_CANCELLED_MESSAGE);
     }
     if (
       !OPEN_BOOKING_STATUSES.includes(booking.status) ||

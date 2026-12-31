@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 
+import { SessionsService } from '../auth/sessions.service';
 import type { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { bookingStatusWhere } from './admin-booking-mappers';
@@ -21,9 +22,14 @@ import type {
   AdminUserSummaryDto,
 } from './dto/admin-response.dto';
 
+const NOT_FOUND_MESSAGE = 'User not found.';
+
 @Injectable()
 export class AdminUsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sessions: SessionsService,
+  ) {}
 
   async search(
     search: AdminUsersSearchDto,
@@ -55,17 +61,24 @@ export class AdminUsersService {
     );
     const inDirectory = { role: { in: DIRECTORY_ROLES } };
 
-    const [total, active, newThisMonth] = await Promise.all([
+    const [total, active, newThisMonth, suspended] = await Promise.all([
       this.prisma.user.count({ where: inDirectory }),
       this.prisma.user.count({
-        where: { ...inDirectory, emailVerifiedAt: { not: null } },
+        where: {
+          ...inDirectory,
+          emailVerifiedAt: { not: null },
+          suspendedAt: null,
+        },
       }),
       this.prisma.user.count({
         where: { ...inDirectory, createdAt: { gte: startOfMonth } },
       }),
+      this.prisma.user.count({
+        where: { ...inDirectory, suspendedAt: { not: null } },
+      }),
     ]);
 
-    return { total, active, newThisMonth, suspended: 0 };
+    return { total, active, newThisMonth, suspended };
   }
 
   async detail(id: string): Promise<AdminUserDetailDto> {
@@ -73,9 +86,34 @@ export class AdminUsersService {
       where: { id, role: { in: DIRECTORY_ROLES } },
       select: USER_ROW_SELECT,
     });
-    if (!row) throw new NotFoundException('User not found.');
+    if (!row) throw new NotFoundException(NOT_FOUND_MESSAGE);
 
     return toUserDetail(row, await this.detailExtras(row.id, row.role));
+  }
+
+  /**
+   * Suspending signs the user out everywhere; an access token already issued works until it
+   * expires. Bookings stay in place for an admin to cancel. Admins cannot be suspended here.
+   */
+  async setSuspension(
+    id: string,
+    suspended: boolean,
+    now = new Date(),
+  ): Promise<void> {
+    const user = { id, role: { in: DIRECTORY_ROLES } };
+
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.user.updateMany({
+        where: { ...user, suspendedAt: suspended ? null : { not: null } },
+        data: { suspendedAt: suspended ? now : null },
+      });
+      if (count === 0) {
+        const exists = await tx.user.count({ where: user });
+        if (exists === 0) throw new NotFoundException(NOT_FOUND_MESSAGE);
+        return;
+      }
+      if (suspended) await this.sessions.revokeAllForUser(id, tx);
+    });
   }
 
   private async detailExtras(

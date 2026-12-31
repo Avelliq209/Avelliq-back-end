@@ -30,6 +30,7 @@ interface SessionRow {
 /** Just enough of Prisma for SessionsService, with transactions that roll back on throw. */
 class FakeSessionStore {
   rows: SessionRow[] = [];
+  suspendedAt: Date | null = null;
 
   readonly session = {
     findUnique: ({
@@ -42,7 +43,14 @@ class FakeSessionStore {
           ? candidate.id === where.id
           : candidate.refreshTokenHash === where.refreshTokenHash,
       );
-      return Promise.resolve(row ? { ...row, user: { role: 'CLIENT' } } : null);
+      return Promise.resolve(
+        row
+          ? {
+              ...row,
+              user: { role: 'CLIENT', suspendedAt: this.suspendedAt },
+            }
+          : null,
+      );
     },
     create: ({
       data,
@@ -193,6 +201,12 @@ describe('SessionsService.rotate', () => {
   it('rejects a retry when the newest session was signed out', async () => {
     const issued = await sessions.rotate(token);
     await sessions.revoke(issued.refreshToken);
+
+    await expect(sessions.rotate(token)).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('rejects a live session once its account is suspended', async () => {
+    store.suspendedAt = new Date();
 
     await expect(sessions.rotate(token)).rejects.toThrow(UnauthorizedException);
   });

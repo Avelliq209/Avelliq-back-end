@@ -24,7 +24,7 @@ const ROTATABLE_SESSION = {
   expiresAt: true,
   revokedAt: true,
   replacedById: true,
-  user: { select: { role: true } },
+  user: { select: { role: true, suspendedAt: true } },
 } satisfies Prisma.SessionSelect;
 
 type RotatableSession = Prisma.SessionGetPayload<{
@@ -81,7 +81,10 @@ export class SessionsService {
         where: { refreshTokenHash },
         select: ROTATABLE_SESSION,
       });
-      if (!presented) throw new UnauthorizedException();
+      // Also stops a session that was started while its account was being suspended.
+      if (!presented || presented.user.suspendedAt) {
+        throw new UnauthorizedException();
+      }
 
       const current = presented.revokedAt
         ? await this.resolveRotatedSession(presented)

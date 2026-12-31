@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 
+import { AuthModule } from '../auth/auth.module';
+import { BookingsModule } from '../bookings/bookings.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { AdminBookingsService } from './admin-bookings.service';
 import { AdminController } from './admin.controller';
@@ -10,7 +12,7 @@ import { AdminReviewsService } from './admin-reviews.service';
 import { AdminUsersService } from './admin-users.service';
 
 @Module({
-  imports: [NotificationsModule],
+  imports: [AuthModule, BookingsModule, NotificationsModule],
   controllers: [AdminController],
   providers: [
     AdminOverviewService,

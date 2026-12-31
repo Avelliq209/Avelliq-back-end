@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -156,4 +157,15 @@ export class DecideApplicationDto {
 export class AdminOverviewQueryDto {
   @IsIn(OVERVIEW_PERIODS)
   period: OverviewPeriod;
+}
+
+export class SetSuspensionDto {
+  @IsBoolean()
+  suspended: boolean;
+}
+
+export class AdminCancelBookingDto {
+  /** Whether the client gets the whole payment back; otherwise the professional keeps their earnings. */
+  @IsBoolean()
+  refund: boolean;
 }

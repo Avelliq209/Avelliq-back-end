@@ -14,13 +14,19 @@ import {
 import {
   AdminProfessionalsSearchDto,
   AdminUsersSearchDto,
+  type AdminUserStatus,
 } from './dto/admin-query.dto';
 
 jest.mock('../prisma/prisma.service', () => ({ PrismaService: class {} }));
+jest.mock('../auth/sessions.service', () => ({ SessionsService: class {} }));
+jest.mock('../bookings/bookings.service', () => ({
+  BookingsService: class {},
+}));
 import { AdminController } from './admin.controller';
 
 const USER_ID = '6f1c9a52-4a1f-4c9f-9d55-6a1c2f3e4b5a';
 const CREATED = new Date('2026-11-19T15:24:00Z');
+const NOW = new Date('2026-12-10T12:00:00Z');
 const VERIFIED = new Date('2026-11-19T15:40:00Z');
 
 const userRow = (overrides: Partial<UserRow> = {}): UserRow => ({
@@ -28,6 +34,7 @@ const userRow = (overrides: Partial<UserRow> = {}): UserRow => ({
   email: 'sarah@example.com',
   role: 'CLIENT',
   emailVerifiedAt: VERIFIED,
+  suspendedAt: null,
   createdAt: CREATED,
   clientProfile: {
     fullName: 'Sarah Mitchell',
@@ -71,6 +78,7 @@ const professionalRow = (
     email: 'eneoma@example.com',
     createdAt: CREATED,
     emailVerifiedAt: VERIFIED,
+    suspendedAt: null,
   },
   ...overrides,
 });
@@ -100,9 +108,13 @@ describe('buildUserWhere', () => {
     expect(where.AND).toHaveLength(3);
   });
 
-  it('matches nothing for suspended, since accounts cannot be suspended yet', () => {
-    const where = buildUserWhere(usersQuery({ status: 'suspended' }), now);
-    expect(where.AND).toContainEqual({ id: { in: [] } });
+  it('keeps suspended accounts out of the other statuses', () => {
+    const filterFor = (status: AdminUserStatus) =>
+      (buildUserWhere(usersQuery({ status }), now).AND as unknown[]).at(-1);
+
+    expect(filterFor('suspended')).toEqual({ suspendedAt: { not: null } });
+    expect(filterFor('active')).toMatchObject({ suspendedAt: null });
+    expect(filterFor('pending')).toMatchObject({ suspendedAt: null });
   });
 
   it('filters by date joined', () => {
@@ -123,6 +135,9 @@ describe('toUserSummary and toUserDetail', () => {
     });
     expect(toUserSummary(userRow({ emailVerifiedAt: null })).status).toBe(
       'pending',
+    );
+    expect(toUserSummary(userRow({ suspendedAt: NOW })).status).toBe(
+      'suspended',
     );
   });
 
@@ -183,6 +198,14 @@ describe('toProfessionalSummary and toProfessionalDetail', () => {
         professionalRow({ applicationStatus: 'APPROVED', headline: '' }),
       ).availability,
     ).toBe('not-listed');
+  });
+
+  it('is suspended whatever the application says', () => {
+    const { user, ...row } = professionalRow({ applicationStatus: 'APPROVED' });
+    expect(
+      toProfessionalSummary({ ...row, user: { ...user, suspendedAt: NOW } })
+        .availability,
+    ).toBe('suspended');
   });
 
   it('falls back to city and state for the service area', () => {

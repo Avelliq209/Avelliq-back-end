@@ -24,6 +24,9 @@ import {
 import { type IssuedSession, SessionsService } from './sessions.service';
 
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password.';
+// Like the messages below, shown only after the password checks out.
+const SUSPENDED_MESSAGE =
+  'Your account is suspended. Contact support if you think this is a mistake.';
 
 // Keyed by the dashboard the person tried to sign in to. Shown only after the password checks
 // out, so it reveals nothing to someone without it.
@@ -67,7 +70,11 @@ export class AuthService {
   ): Promise<{ user: UserResponseDto; session: IssuedSession }> {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
-      select: { ...USER_RESPONSE_SELECT, passwordHash: true },
+      select: {
+        ...USER_RESPONSE_SELECT,
+        passwordHash: true,
+        suspendedAt: true,
+      },
     });
 
     const passwordHash =
@@ -79,6 +86,7 @@ export class AuthService {
     if (user.role !== dto.role) {
       throw new ForbiddenException(WRONG_ROLE_MESSAGES[dto.role]);
     }
+    if (user.suspendedAt) throw new ForbiddenException(SUSPENDED_MESSAGE);
 
     const session = await this.sessions.start(
       { id: user.id, role: user.role },
@@ -90,9 +98,9 @@ export class AuthService {
   async getCurrentUser(userId: string): Promise<UserResponseDto> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: USER_RESPONSE_SELECT,
+      select: { ...USER_RESPONSE_SELECT, suspendedAt: true },
     });
-    if (!user) throw new UnauthorizedException();
+    if (!user || user.suspendedAt) throw new UnauthorizedException();
     return toUserResponse(user);
   }
 

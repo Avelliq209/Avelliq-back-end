@@ -35,5 +35,6 @@ import { SessionsService } from './sessions.service';
     PasswordResetService,
     AuthCookiesService,
   ],
+  exports: [SessionsService],
 })
 export class AuthModule {}

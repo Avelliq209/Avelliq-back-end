@@ -29,6 +29,13 @@ const NOT_FOUND_MESSAGE = 'Care request not found.';
 /** Professionals never see a client's surname or email. */
 const CLIENT_NAME_FALLBACK = 'Client';
 
+/** Requests from suspended clients take no applications. */
+const openToProfessionalsWhere = (now: Date) =>
+  ({
+    ...OPEN_CARE_REQUEST_WHERE(now),
+    client: { suspendedAt: null },
+  }) satisfies Prisma.CareRequestWhereInput;
+
 const professionalRequestSelect = (professionalId: string) =>
   ({
     ...CARE_REQUEST_BASE_SELECT,
@@ -72,7 +79,7 @@ export class ProfessionalCareRequestsService {
     const where: Prisma.CareRequestWhereInput =
       view === 'open'
         ? {
-            ...OPEN_CARE_REQUEST_WHERE(now),
+            ...openToProfessionalsWhere(now),
             serviceCategory: profile.serviceCategory,
             applications: { none: { professionalId } },
           }
@@ -121,7 +128,7 @@ export class ProfessionalCareRequestsService {
     const request = await this.prisma.careRequest.findFirst({
       where: {
         id,
-        ...OPEN_CARE_REQUEST_WHERE(now),
+        ...openToProfessionalsWhere(now),
         serviceCategory: profile.serviceCategory ?? undefined,
       },
       select: { clientId: true, serviceCategory: true },
